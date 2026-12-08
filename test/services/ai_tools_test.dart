@@ -130,4 +130,39 @@ void main() {
     expect(aiTools().single.functionDeclarations!.map((f) => f.name).toList(),
         ['cari_transaksi', 'ringkas_transaksi', 'status_anggaran', 'posisi_keuangan']);
   });
+
+  test('ringkas tanpa jenis = pengeluaran saja (pemasukan tidak masuk Belum diberi pos)', () async {
+    final rows = [
+      ..._rowsFrom(data),
+      {'date': '2026-12-01', 'amount': 5000000, 'note': 'gaji', 'categories': {'name': 'Gaji', 'is_expense': false}},
+    ];
+    final res = await AiToolRunner(_FakeSource(rows)).run('ringkas_transaksi', {...range, 'kelompokkan': 'pos'});
+    expect(res['jenis'], 'pengeluaran');
+    expect(res['total'], data.summary.spent.round());
+    expect(_group(res, 'Belum diberi pos')['total'], data.summary.unassigned.round());
+  });
+
+  group('fetchPaged (batas max_rows Supabase 1000/permintaan)', () {
+    Future<List<Map<String, dynamic>>> Function(int, int) source(int available, List<(int, int)> calls) =>
+        (from, to) async {
+          calls.add((from, to));
+          final end = (to + 1).clamp(0, available);
+          final capped = end - from > 1000 ? from + 1000 : end; // server memotong di 1000
+          return [for (var i = from; i < capped; i++) {'i': i}];
+        };
+
+    test('mengambil semua halaman sampai halaman pendek', () async {
+      final calls = <(int, int)>[];
+      final rows = await fetchPaged(source(2500, calls), limit: 5000);
+      expect(rows.length, 2500);
+      expect(calls, [(0, 999), (1000, 1999), (2000, 2999)]);
+    });
+
+    test('berhenti di limit', () async {
+      final calls = <(int, int)>[];
+      final rows = await fetchPaged(source(9000, calls), limit: 5000);
+      expect(rows.length, 5000);
+      expect(calls.last, (4000, 4999));
+    });
+  });
 }

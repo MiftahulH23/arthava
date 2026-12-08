@@ -67,11 +67,20 @@ class AiChat {
   final AiToolRunner runner;
   final int maxRounds;
 
+  /// false setelah loop berhenti tanpa jawaban teks (batas putaran / error):
+  /// riwayat sesi bisa berisi functionCall tanpa balasan dan akan ditolak
+  /// Gemini, jadi pemakai harus membuat sesi baru.
+  bool get isHealthy => _healthy;
+  bool _healthy = true;
+
   Future<String> ask(String question) async {
     try {
       var response = await port.send(Content.text(question));
       for (var round = 0; response.functionCalls.isNotEmpty; round++) {
-        if (round >= maxRounds) return kAiTooManySteps;
+        if (round >= maxRounds) {
+          _healthy = false;
+          return kAiTooManySteps;
+        }
         final results = <FunctionResponse>[
           for (final call in response.functionCalls) FunctionResponse(call.name, await runner.run(call.name, call.args)),
         ];
@@ -81,6 +90,7 @@ class AiChat {
       return text == null || text.isEmpty ? kAiErrorMessage : text;
     } catch (e) {
       debugPrint('Error Tanya AI: $e');
+      _healthy = false;
       return kAiErrorMessage;
     }
   }

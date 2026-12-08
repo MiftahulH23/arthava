@@ -55,6 +55,11 @@ List<Tool> aiTools() => [
           Schema.object(
             properties: {
               ..._filterProps(),
+              'jenis': Schema.enumString(
+                enumValues: _kinds,
+                description: 'Default pengeluaran. Pakai pemasukan untuk total pemasukan; '
+                    'semua menjumlah pengeluaran + pemasukan (jarang berguna).',
+              ),
               'kelompokkan': Schema.enumString(enumValues: _groupings, description: 'Dasar pengelompokan.'),
             },
             requiredProperties: ['dari', 'sampai', 'kelompokkan'],
@@ -77,6 +82,24 @@ List<Tool> aiTools() => [
         ),
       ]),
     ];
+
+/// Supabase (PostgREST) memotong tiap respons di max_rows (1000) walau
+/// `.limit()` lebih besar, jadi ambil per halaman sampai halaman pendek atau [limit].
+Future<List<Map<String, dynamic>>> fetchPaged(
+  Future<List<Map<String, dynamic>>> Function(int from, int to) page, {
+  required int limit,
+  int pageSize = 1000,
+}) async {
+  final all = <Map<String, dynamic>>[];
+  while (all.length < limit) {
+    final from = all.length;
+    final to = (from + pageSize).clamp(0, limit) - 1;
+    final rows = await page(from, to);
+    all.addAll(rows);
+    if (rows.length < to - from + 1) break;
+  }
+  return all;
+}
 
 class AiRefs {
   const AiRefs({required this.wallets, required this.categories, required this.pos});
@@ -107,16 +130,18 @@ class SupabaseAiDataSource implements AiDataSource {
 
   @override
   Future<List<Map<String, dynamic>>> transactions(DateTime dari, DateTime sampai, {int limit = kAiMaxRows}) async {
-    final rows = await db
-        .from('transactions')
-        .select('date, amount, note, categories(name, is_expense), wallets(name), pos(name)')
-        .eq('user_id', _uid)
-        .gte('date', _ymd.format(dari))
-        .lte('date', _ymd.format(sampai))
-        .order('date', ascending: true)
-        .order('id', ascending: true)
-        .limit(limit);
-    return List<Map<String, dynamic>>.from(rows);
+    return fetchPaged(
+      (from, to) async => List<Map<String, dynamic>>.from(await db
+          .from('transactions')
+          .select('date, amount, note, categories(name, is_expense), wallets(name), pos(name)')
+          .eq('user_id', _uid)
+          .gte('date', _ymd.format(dari))
+          .lte('date', _ymd.format(sampai))
+          .order('date', ascending: true)
+          .order('id', ascending: true)
+          .range(from, to)),
+      limit: limit,
+    );
   }
 
   @override
@@ -251,9 +276,9 @@ class AiToolRunner {
     return hit;
   }
 
-  Future<AiFilter> _filter(Map<String, Object?> args) async {
+  Future<AiFilter> _filter(Map<String, Object?> args, {String defaultJenis = 'semua'}) async {
     final refs = _refs ??= await source.refs();
-    final jenis = args['jenis']?.toString() ?? 'semua';
+    final jenis = args['jenis']?.toString() ?? defaultJenis;
     if (!_kinds.contains(jenis)) throw _ToolError('"jenis" harus salah satu: ${_kinds.join(', ')}.');
     return AiFilter(
       jenis: jenis,
@@ -264,18 +289,18 @@ class AiToolRunner {
     );
   }
 
-  Future<(List<AiTxn>, bool)> _load(Map<String, Object?> args) async {
+  Future<(List<AiTxn>, bool, AiFilter)> _load(Map<String, Object?> args, {String defaultJenis = 'semua'}) async {
     final (dari, sampai) = _range(args);
-    final filter = await _filter(args);
+    final filter = await _filter(args, defaultJenis: defaultJenis);
     final rows = await source.transactions(dari, sampai, limit: kAiMaxRows);
     final txns = rows.map(AiTxn.fromRow).where(filter.matches).toList();
-    return (txns, rows.length >= kAiMaxRows);
+    return (txns, rows.length >= kAiMaxRows, filter);
   }
 
   static int _sum(Iterable<AiTxn> txns) => txns.fold<double>(0, (a, t) => a + t.amount).round();
 
   Future<Map<String, Object?>> _search(Map<String, Object?> args) async {
-    final (txns, truncated) = await _load(args);
+    final (txns, truncated, _) = await _load(args);
     final limit = ((args['batas'] as num?)?.toInt() ?? _kListDefault).clamp(1, _kListMax);
     return {
       'dari': args['dari'],
@@ -303,12 +328,12 @@ class AiToolRunner {
   Future<Map<String, Object?>> _summarize(Map<String, Object?> args) async {
     final by = args['kelompokkan']?.toString() ?? '';
     if (!_groupings.contains(by)) throw _ToolError('"kelompokkan" harus salah satu: ${_groupings.join(', ')}.');
-    final (txns, truncated) = await _load(args);
+    final (txns, truncated, filter) = await _load(args, defaultJenis: 'pengeluaran');
     return {
       'dari': args['dari'],
       'sampai': args['sampai'],
       'kelompokkan': by,
-      'jenis': args['jenis'] ?? 'semua',
+      'jenis': filter.jenis,
       'total': _sum(txns),
       'jumlah': txns.length,
       'terpotong': truncated,

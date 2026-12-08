@@ -21,10 +21,19 @@ class AiSessionManager {
   /// Sesi obrolan AI (riwayat + alat), dibuat saat pesan pertama dikirim.
   AiChat? chat;
 
+  String? _userId;
+
   void clearSession() {
     messages.clear();
     lastActive = null;
     chat = null;
+  }
+
+  /// Sesi milik satu akun: ganti akun (logout → login lain) mengosongkan
+  /// pesan dan sesi Gemini, supaya riwayat & nama data akun lama tidak terbawa.
+  void bindUser(String? userId) {
+    if (userId != _userId) clearSession();
+    _userId = userId;
   }
 }
 
@@ -53,7 +62,16 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
     _loadChatSession();
   }
 
+  static String? _currentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null; // Supabase belum diinisialisasi (tes widget)
+    }
+  }
+
   void _loadChatSession() {
+    _session.bindUser(_currentUserId());
     final now = DateTime.now();
     if (_session.lastActive != null && now.difference(_session.lastActive!).inMinutes < 10) {
       _messages.addAll(_session.messages);
@@ -82,7 +100,9 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
   Future<String> _ask(String text) async {
     try {
       final chat = _session.chat ??= await (widget.chatFactory ?? _defaultChat)();
-      return await chat.ask(text);
+      final answer = await chat.ask(text);
+      if (!chat.isHealthy && identical(_session.chat, chat)) _session.chat = null;
+      return answer;
     } catch (e) {
       debugPrint('Gagal membuat sesi AI: $e');
       return kAiErrorMessage;

@@ -104,4 +104,18 @@ void main() {
     );
     expect(s, allOf(contains('2026-12-08'), contains('Selasa'), contains('Kebutuhan'), contains('BCA'), contains('Makanan')));
   });
+
+  test('sesi sehat setelah jawaban teks, rusak setelah batas putaran atau error', () async {
+    final ok = AiChat(port: _ScriptedPort([_text('ok')]), runner: _RecordingRunner());
+    await ok.ask('a');
+    expect(ok.isHealthy, isTrue);
+
+    final loop = AiChat(port: _ScriptedPort([_call('posisi_keuangan', {})]), runner: _RecordingRunner());
+    await loop.ask('b');
+    expect(loop.isHealthy, isFalse);
+
+    final failing = AiChat(port: _ScriptedPort([_call('posisi_keuangan', {}), Exception('503')]), runner: _RecordingRunner());
+    await failing.ask('c');
+    expect(failing.isHealthy, isFalse);
+  });
 }

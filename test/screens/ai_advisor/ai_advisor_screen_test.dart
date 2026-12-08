@@ -39,6 +39,17 @@ class _GatedPort implements AiChatPort {
 void main() {
   setUp(() => AiSessionManager().clearSession());
 
+  test('ganti akun mengosongkan sesi AI (pesan dan sesi Gemini)', () {
+    final session = AiSessionManager()..bindUser('user-a');
+    session.messages.add({'isUser': true, 'text': 'rahasia A'});
+    session.chat = AiChat(port: _GatedPort(), runner: AiToolRunner(_NoSource()));
+    session.bindUser('user-a');
+    expect(session.messages, isNotEmpty);
+    session.bindUser('user-b');
+    expect(session.messages, isEmpty);
+    expect(session.chat, isNull);
+  });
+
   testWidgets('menampilkan judul tengah dan salam asisten', (tester) async {
     await pumpApp(tester, const AiAdvisorScreen());
     await tester.pump();
@@ -129,4 +140,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Total Rp 50.000', findRichText: true), findsOneWidget);
   });
+
+  testWidgets('sesi AI yang rusak dibuang, pertanyaan berikutnya memakai sesi baru', (tester) async {
+    var created = 0;
+    Future<AiChat> factory() async {
+      created++;
+      final port = _FailingPort();
+      return AiChat(port: port, runner: AiToolRunner(_NoSource()));
+    }
+
+    await pumpApp(tester, AiAdvisorScreen(chatFactory: factory));
+    await tester.pump();
+    for (final q in ['satu', 'dua']) {
+      await tester.enterText(find.byType(TextField), q);
+      await tester.tap(find.bySemanticsLabel('Kirim'));
+      await tester.pumpAndSettle();
+    }
+    expect(created, 2);
+  });
+}
+
+class _FailingPort implements AiChatPort {
+  @override
+  Future<GenerateContentResponse> send(Content content) async => throw Exception('503');
 }
