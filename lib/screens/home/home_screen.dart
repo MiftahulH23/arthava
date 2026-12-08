@@ -16,6 +16,7 @@ import 'package:arthava/core/formatters.dart';
 import 'package:arthava/core/wallet_rules.dart';
 import 'package:arthava/models/wallet_model.dart';
 import 'package:arthava/providers/home_summary.dart';
+import 'package:arthava/services/pos_budget.dart';
 import 'package:arthava/screens/all_features/all_features_screen.dart';
 import 'package:arthava/screens/all_features/app_feature.dart';
 import 'package:arthava/theme/app_text_styles.dart';
@@ -631,6 +632,8 @@ class _HomeSummaryGrid extends StatelessWidget {
     );
   }
 
+  static double _ratio(PeriodSummary b) => b.spendBudget <= 0 ? (b.spent > 0 ? 2 : 0) : b.spent / b.spendBudget;
+
   Widget _budget() {
     final b = summary.budget;
     return AppSummaryWidget(
@@ -639,12 +642,21 @@ class _HomeSummaryGrid extends StatelessWidget {
       color: AppColors.primary,
       onTap: () => onOpen(AppFeature.budget),
       children: b == null
-          ? [_emptyText('Belum ada anggaran', withAction: true)]
+          ? [_emptyText('Belum ada periode', withAction: true)]
           : [
-              Text(formatRupiahCompact(b.totalSpent), style: AppTextStyles.headline, maxLines: 1, overflow: TextOverflow.ellipsis),
-              Text('dari ${formatRupiahCompact(b.totalBudget)} bulan ini', style: AppTextStyles.caption, maxLines: 2),
+              Text(
+                b.remaining < 0 ? 'Lewat ${formatRupiahCompact(-b.remaining)}' : formatRupiahCompact(b.remaining),
+                style: AppTextStyles.headline.copyWith(color: b.remaining < 0 ? AppColors.expense : null),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                b.overCount > 0 ? '${b.overCount} pos lewat' : 'sisa dari ${formatRupiahCompact(b.spendBudget)}',
+                style: AppTextStyles.caption.copyWith(color: b.overCount > 0 ? AppColors.expense : null),
+                maxLines: 2,
+              ),
               const SizedBox(height: 4),
-              AppProgressBar(value: b.ratio, color: _budgetColor(b.ratio), height: 6),
+              AppProgressBar(value: _ratio(b), color: _budgetColor(_ratio(b)), height: 6),
             ],
     );
   }

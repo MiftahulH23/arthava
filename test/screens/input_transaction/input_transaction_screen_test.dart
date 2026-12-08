@@ -42,6 +42,7 @@ class FakeInputTransactionNotifier extends InputTransactionNotifier {
     required bool isReadOnly,
     required TransactionModel? transactionToEdit,
     required bool initialIsExpense,
+    int? posId,
   }) async {
     saveCalls.add({'amountText': amountText, 'isExpense': isExpense, 'categoryId': selectedCategoryId});
     return const TransactionSaveResult(false, "Jumlah dan Kategori wajib diisi!");

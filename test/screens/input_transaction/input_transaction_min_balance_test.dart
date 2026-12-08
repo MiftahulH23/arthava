@@ -48,6 +48,7 @@ class FakeInputNotifier extends InputTransactionNotifier {
     required bool isReadOnly,
     required TransactionModel? transactionToEdit,
     required bool initialIsExpense,
+    int? posId,
   }) async {
     saveCalls++;
     if (gate != null) await gate!.future;

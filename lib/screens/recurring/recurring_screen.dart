@@ -1,7 +1,9 @@
 import 'package:arthava/core/app_notification.dart';
 import 'package:arthava/core/colors.dart';
 import 'package:arthava/core/formatters.dart';
+import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/models/recurring_transaction_model.dart';
+import 'package:arthava/providers/pos_provider.dart';
 import 'package:arthava/providers/recurring_provider.dart';
 import 'package:arthava/theme/app_text_styles.dart';
 import 'package:arthava/widgets/app_amount_display.dart';
@@ -20,12 +22,12 @@ import 'package:arthava/widgets/app_sheet.dart';
 import 'package:arthava/widgets/app_surface_card.dart';
 import 'package:arthava/widgets/app_switch.dart';
 import 'package:arthava/widgets/app_text_field.dart';
+import 'package:arthava/screens/pos/pos_picker_field.dart';
 import 'package:arthava/screens/wallet/wallet_form_sheet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:arthava/widgets/app_swipe_actions.dart';
 
 Widget _fieldLabel(String text) => Padding(
@@ -78,6 +80,11 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
         : (initialWallets.isNotEmpty ? initialWallets.first['id'] as int : null);
     String selectedFreq = isEdit ? item.frequency : 'Bulanan';
     DateTime selectedDate = isEdit ? item.startDate : DateTime.now();
+    // Sama seperti form transaksi: selama belum dipilih sendiri, pos mengikuti
+    // pos terakhir kategori. Sunting memakai pos jadwal sebagai pilihan user.
+    int? posId = isEdit ? item.posId : null;
+    bool posTouched = isEdit;
+    int? shownPos() => posTouched ? posId : ref.read(posProvider).lastByCategory[selectedCatId];
 
     final amountController = TextEditingController(
       text: isEdit ? NumberFormat.decimalPattern('id_ID').format(item.amount.round()) : '',
@@ -101,6 +108,8 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
             onChanged: (index) => setSheetState(() {
               isExpense = index == 1;
               selectedCatId = null;
+              posId = null;
+              posTouched = false;
             }),
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -113,6 +122,8 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                   onChanged: (index) => setSheetState(() {
                     isExpense = index == 1;
                     selectedCatId = null;
+                    posId = null;
+                    posTouched = false;
                   }),
                 ),
                 const SizedBox(height: 14),
@@ -175,6 +186,17 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                 const SizedBox(height: 14),
                 _fieldLabel("Catatan (Cth: Bayar Kos / Tagihan WiFi)"),
                 AppTextField(controller: noteController, hint: "Tulis catatan..."),
+                if (isExpense) ...[
+                  const SizedBox(height: 14),
+                  PosPickerField(
+                    kind: PosKind.spend,
+                    selectedId: shownPos(),
+                    onChanged: (id) => setSheetState(() {
+                      posId = id;
+                      posTouched = true;
+                    }),
+                  ),
+                ],
                 const SizedBox(height: 20),
                 AppPrimaryButton(
                   label: isEdit ? "Perbarui Jadwal" : "Simpan Jadwal",
@@ -188,12 +210,11 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
                     }
 
                     final double amount = parseRupiah(amountController.text).toDouble();
-                    final userId = Supabase.instance.client.auth.currentUser!.id;
                     final dateStr = DateFormat('yyyy-MM-dd').format(selectedDate);
                     try {
                       final data = {
-                        'user_id': userId,
                         'category_id': selectedCatId,
+                        'pos_id': isExpense ? ref.read(posProvider).validPosId(shownPos(), PosKind.spend) : null,
                         'wallet_id': selectedWalletId,
                         'amount': amount,
                         'note': noteController.text.trim(),
@@ -329,6 +350,7 @@ class _RecurringScreenState extends ConsumerState<RecurringScreen> {
   @override
   Widget build(BuildContext context) {
     final recurringState = ref.watch(recurringProvider);
+    ref.watch(posProvider); // pos dimuat sebelum sheet dibuka
     final isLoading = recurringState.isLoading;
     final recurringList = recurringState.recurringList;
     final walletNames = recurringState.walletNames;

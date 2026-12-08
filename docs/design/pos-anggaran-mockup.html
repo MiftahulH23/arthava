@@ -1,0 +1,52 @@
+<style>
+.row3{display:flex;gap:24px;flex-wrap:wrap;margin:18px 0 34px}
+.ph{width:320px;background:#F2F2F7;border-radius:30px;padding:16px;box-sizing:border-box;color:#1C1C1E;font-family:"Plus Jakarta Sans",-apple-system,"Segoe UI",sans-serif;font-size:13px;border:1px solid #d8d8dd;min-height:610px}
+.ph *{box-sizing:border-box}
+.nav{display:flex;justify-content:space-between;color:#007AFF;font-size:15px}
+.big{font-size:27px;font-weight:800;letter-spacing:-.5px;margin:8px 0 10px}
+.per{display:flex;justify-content:space-between;background:#fff;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-weight:600}
+.mut{color:#6d6d72;font-size:11.5px;font-weight:500}
+.hero{background:linear-gradient(135deg,#0071E3,#0047AB);color:#fff;border-radius:22px;padding:16px;margin-bottom:12px}
+.hero .n{font-size:24px;font-weight:800;margin:3px 0 10px}.hero .s{font-size:11.5px;opacity:.95}
+.card{background:#fff;border-radius:18px;margin-bottom:12px;overflow:hidden}
+.it{padding:11px 14px;border-top:.5px solid #D8D8DD}.it:first-child{border-top:0}
+.ln{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.b{font-weight:700}.red{color:#c9423b;font-weight:700}.grn{color:#23804f;font-weight:700}
+.bar{height:6px;border-radius:9px;background:#E5E5EA;margin-top:7px;overflow:hidden}.bar i{display:block;height:100%;background:#007AFF}
+.bar i.r{background:#E0564F}.bar i.g{background:#2E9E68}.hero .bar{background:#ffffff40}.hero .bar i{background:#fff}
+.lab{font-size:11px;font-weight:700;color:#6d6d72;letter-spacing:.7px;margin:4px 4px 6px}
+.act{color:#007AFF;font-weight:600}
+</style>
+<h2>Anggaran tanpa tab, dengan halaman detail pos</h2>
+<p class="subtitle">Ketuk Kebutuhan di kiri membuka halaman tengah. Ketuk Tabungan membuka halaman kanan.</p>
+<div class="row3">
+ <div><h3>1. Anggaran</h3><div class="ph">
+  <div class="nav"><span>‹ Beranda</span><b>+</b></div><div class="big">Anggaran</div>
+  <div class="per"><span>25 Nov – 24 Des</span><span class="mut">sisa 12 hari ›</span></div>
+  <div class="hero"><div class="s">Sisa untuk belanja</div><div class="n">Rp 125.000</div><div class="s">Terpakai Rp 2.875.000 dari Rp 3.000.000</div><div class="bar"><i style="width:96%"></i></div></div>
+  <div class="card">
+   <div class="it"><div class="ln"><span class="b">Kebutuhan ›</span><span class="red">lewat 150.000</span></div><div class="mut">2.150.000 dari 2.000.000</div><div class="bar"><i class="r" style="width:100%"></i></div></div>
+   <div class="it"><div class="ln"><span class="b">Keinginan ›</span><span class="b">sisa 350.000</span></div><div class="mut">650.000 dari 1.000.000</div><div class="bar"><i style="width:65%"></i></div></div>
+   <div class="it"><div class="ln"><span class="b">Tabungan ›</span><span class="grn">kurang 400.000</span></div><div class="mut">Terkumpul 600.000 dari 1.000.000</div><div class="bar"><i class="g" style="width:60%"></i></div></div>
+   <div class="it ln"><span>Belum diberi pos ›</span><span class="mut">75.000</span></div>
+  </div></div></div>
+ <div><h3>2. Detail Kebutuhan</h3><div class="ph">
+  <div class="nav"><span>‹ Anggaran</span><b>Ubah</b></div><div class="big">Kebutuhan</div>
+  <div class="hero"><div class="s">25 Nov – 24 Des</div><div class="n">Lewat Rp 150.000</div><div class="s">Terpakai Rp 2.150.000 dari Rp 2.000.000</div><div class="bar"><i style="width:100%"></i></div></div>
+  <div class="lab">PER KATEGORI</div>
+  <div class="card">
+   <div class="it"><div class="ln"><span class="b">Makan ›</span><span>900.000 / 1.000.000</span></div><div class="mut">42% dari Kebutuhan · batas opsional</div><div class="bar"><i style="width:90%"></i></div></div>
+   <div class="it"><div class="ln"><span class="b">Transport ›</span><span>650.000</span></div><div class="mut">30% dari Kebutuhan · tanpa batas</div></div>
+   <div class="it"><div class="ln"><span class="b">Tagihan ›</span><span>500.000</span></div><div class="mut">23% dari Kebutuhan · tanpa batas</div></div>
+   <div class="it"><div class="ln"><span class="b">Minum ›</span><span>100.000</span></div><div class="mut">5% dari Kebutuhan · tanpa batas</div></div>
+   <div class="it act">+ Beri batas kategori</div>
+  </div></div></div>
+ <div><h3>3. Detail Tabungan</h3><div class="ph">
+  <div class="nav"><span>‹ Anggaran</span><b>Ubah</b></div><div class="big">Tabungan</div>
+  <div class="hero"><div class="s">25 Nov – 24 Des</div><div class="n">Terkumpul Rp 600.000</div><div class="s">Kurang Rp 400.000 dari target Rp 1.000.000</div><div class="bar"><i style="width:60%"></i></div></div>
+  <div class="lab">PER TABUNGAN</div>
+  <div class="card"><div class="it ln"><span class="b">Dana Darurat</span><span>500.000</span></div><div class="it ln"><span class="b">Liburan</span><span>100.000</span></div></div>
+  <div class="lab">RIWAYAT</div>
+  <div class="card"><div class="it ln"><span>Setor Dana Darurat<div class="mut">25 Nov</div></span><span class="grn">+500.000</span></div><div class="it ln"><span>Setor Liburan<div class="mut">25 Nov</div></span><span class="grn">+300.000</span></div><div class="it ln"><span>Ambil dari Liburan<div class="mut">8 Des</div></span><span class="red">−200.000</span></div></div></div></div>
+</div>
+</content>

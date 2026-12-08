@@ -4,6 +4,7 @@ library;
 import 'package:arthava/models/target_model.dart';
 import 'package:arthava/providers/home_provider.dart';
 import 'package:arthava/providers/home_summary.dart';
+import 'package:arthava/services/pos_budget.dart';
 import 'package:arthava/providers/user_settings_provider.dart';
 import 'package:arthava/providers/wallet_provider.dart';
 import 'package:arthava/screens/all_features/all_features_screen.dart';
@@ -36,7 +37,7 @@ HomeState _home({bool include = true, int walletCount = 5}) {
     includeMinBalance: include,
     wallets: wallets,
     summary: HomeSummary(
-      budget: const BudgetSummary(totalSpent: 3480000, totalBudget: 5000000),
+      budget: const PeriodSummary(spendBudget: 5000000, spent: 3480000, unassigned: 0, items: []),
       target: TargetModel(id: 1, name: 'Liburan Bali', targetAmount: 6000000, savedAmount: 4200000),
       debt: sampleDebt(loanDate: DateTime(2026, 8, 1), dueDate: DateTime(2026, 10, 15)),
     ),

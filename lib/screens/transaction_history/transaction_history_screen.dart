@@ -5,6 +5,7 @@ import 'package:arthava/core/transaction_tags.dart';
 import 'package:arthava/core/colors.dart';
 import 'package:arthava/core/formatters.dart';
 import 'package:arthava/models/transaction_model.dart';
+import 'package:arthava/providers/pos_provider.dart';
 import 'package:arthava/providers/transaction_history_provider.dart';
 import 'package:arthava/screens/input_transaction/input_transaction_screen.dart';
 import 'package:arthava/screens/transaction_history/transaction_filter_sheet.dart';
@@ -219,7 +220,10 @@ class _TransactionHistoryScreenState extends ConsumerState<TransactionHistoryScr
     final isDebtRow = isDebtMutation(trx.note);
     final isMutation = isSavingRow || isDebtRow;
 
-    final cleanNote = stripTransactionTags(trx.note);
+    final posName = trx.posId == null
+        ? null
+        : ref.watch(posProvider).items.where((p) => p.id == trx.posId).firstOrNull?.name;
+    final cleanNote = [?posName, if (stripTransactionTags(trx.note).isNotEmpty) stripTransactionTags(trx.note)].join(' · ');
     final categoryName = trx.category?.name ?? "Umum";
     final walletName = state.walletNames[trx.walletId];
     final walletColor = state.walletColors[trx.walletId] ?? AppColors.tintGray;

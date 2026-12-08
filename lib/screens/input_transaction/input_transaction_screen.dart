@@ -2,8 +2,12 @@ import 'package:arthava/core/app_notification.dart';
 import 'package:arthava/core/category_visuals.dart';
 import 'package:arthava/core/colors.dart';
 import 'package:arthava/core/formatters.dart';
+import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/models/transaction_model.dart';
 import 'package:arthava/providers/input_transaction_provider.dart';
+import 'package:arthava/providers/pos_budget_provider.dart';
+import 'package:arthava/theme/app_text_styles.dart';
+import 'package:arthava/providers/pos_provider.dart';
 import 'package:arthava/services/gemini_service.dart';
 import 'package:arthava/widgets/app_amount_display.dart';
 import 'package:arthava/widgets/app_buttons.dart';
@@ -13,6 +17,7 @@ import 'package:arthava/widgets/app_grouped_section.dart';
 import 'package:arthava/widgets/app_list_row.dart';
 import 'package:arthava/widgets/app_page_scaffold.dart';
 import 'package:arthava/widgets/app_pickers.dart';
+import 'package:arthava/widgets/app_pos_picker.dart';
 import 'package:arthava/widgets/app_searchable_group.dart';
 import 'package:arthava/widgets/app_segmented_control.dart';
 import 'package:arthava/widgets/app_sheet.dart';
@@ -66,10 +71,16 @@ class _InputTransactionScreenState
   bool _isFromSaving = false;
   String? _selectedSavingName;
 
+  /// Pos pilihan user. Selama [_posTouched] false, pos mengikuti pos terakhir
+  /// kategori (atau tabungan) yang dipilih.
+  int? _posId;
+  bool _posTouched = false;
+
   @override
   void initState() {
     super.initState();
     _isExpense = widget.initialIsExpense;
+    _amountController.addListener(_onAmountChanged);
 
     if (widget.transactionToEdit != null) {
       final trx = widget.transactionToEdit!;
@@ -94,6 +105,8 @@ class _InputTransactionScreenState
       _selectedDate = trx.date;
       _selectedCategoryId = trx.categoryId;
       _selectedWalletId = trx.walletId;
+      _posId = trx.posId;
+      _posTouched = true;
     }
   }
 
@@ -172,6 +185,7 @@ class _InputTransactionScreenState
       isFromSaving: _isFromSaving,
       selectedSavingName: _selectedSavingName,
       selectedDate: _selectedDate,
+      posId: _posForSave(ref.read(posProvider)),
       hiddenSavingMarker: _hiddenSavingMarker,
       isReadOnly: _isReadOnly,
       transactionToEdit: widget.transactionToEdit,
@@ -234,6 +248,66 @@ class _InputTransactionScreenState
   // Warna dari data dompet; hex tak valid tidak lagi melempar FormatException.
   Color _walletColor(Map<String, dynamic> wallet) => AppColors.fromWalletHex(wallet['color']?.toString());
 
+  void _onAmountChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// "Sisa (nama pos) setelah ini" untuk pos Belanja beranggaran di periode tanggal
+  /// transaksi. Saat menyunting, nilai lama di pos dan periode yang sama dikurangi.
+  Widget _buildPosRemaining(PosState pos) {
+    final posId = _isFromSaving ? null : pos.validPosId(_shownPos(pos), PosKind.spend);
+    if (posId == null) return const SizedBox.shrink();
+    final day = DateTime(_selectedDate.year, _selectedDate.month, _selectedDate.day);
+    final data = ref.watch(posPeriodDataProvider(day)).valueOrNull;
+    final item = data?.summary.items.where((i) => i.pos.id == posId).firstOrNull;
+    final budget = item?.budget;
+    if (data == null || item == null || budget == null) return const SizedBox.shrink();
+    var used = item.used;
+    final old = widget.transactionToEdit;
+    if (old != null && old.posId == posId && data.period.contains(old.date)) used -= old.amount;
+    final left = budget - used - parseRupiah(_amountController.text);
+    final over = left < 0;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+      child: Text(
+        over ? '${item.pos.name} akan lewat ${formatRupiah(-left)}' : 'Sisa ${item.pos.name} setelah ini: ${formatRupiah(left)}',
+        style: AppTextStyles.caption.copyWith(color: over ? AppColors.expense : AppColors.textSecondary),
+      ),
+    );
+  }
+
+  void _resetPos() {
+    _posId = null;
+    _posTouched = false;
+  }
+
+  bool get _showPos => _isExpense && !_isReadOnly;
+
+  PosKind get _posKind => _isFromSaving ? PosKind.save : PosKind.spend;
+
+  /// Pos yang tampil terpilih: pilihan user, atau pos terakhir kategori/tabungan.
+  int? _shownPos(PosState pos) {
+    if (_posTouched) return _posId;
+    if (_isFromSaving) {
+      return _selectedSavingName == null ? null : pos.lastBySaving[savingKey(_selectedSavingName!)];
+    }
+    return _selectedCategoryId == null ? null : pos.lastByCategory[_selectedCategoryId];
+  }
+
+  /// Pos yang dikirim: hanya untuk pengeluaran, dan hanya pos yang masih ada.
+  int? _posForSave(PosState pos) => _showPos ? pos.validPosId(_shownPos(pos), _posKind) : null;
+
+  Widget _buildPosPicker(PosState pos) => AppPosPicker(
+        kind: _posKind,
+        items: pos.items,
+        selectedId: _shownPos(pos),
+        onChanged: (id) => setState(() {
+          _posId = id;
+          _posTouched = true;
+        }),
+        onCreate: (name) => ref.read(posProvider.notifier).addPos(name, _posKind),
+      );
+
   static const Widget _checkIcon = Icon(PhosphorIconsBold.check, color: AppColors.primary, size: 20);
 
   void _onTypeSelected(bool isExpenseBtn) {
@@ -242,6 +316,7 @@ class _InputTransactionScreenState
     setState(() {
       _isExpense = isExpenseBtn;
       _selectedCategoryId = null;
+      _resetPos();
       if (!isExpenseBtn) {
         _isFromSaving = false;
         _selectedSavingName = null;
@@ -254,6 +329,7 @@ class _InputTransactionScreenState
     setState(() {
       _isFromSaving = false;
       _selectedSavingName = null;
+      _resetPos();
       if (state.wallets.isNotEmpty) _selectedWalletId = state.wallets.first['id'];
     });
   }
@@ -262,6 +338,7 @@ class _InputTransactionScreenState
     setState(() {
       _isFromSaving = true;
       _selectedWalletId = null;
+      _resetPos();
       if (state.savingNamesList.isNotEmpty && _selectedSavingName == null) {
         _selectedSavingName = state.savingNamesList.first;
       }
@@ -431,6 +508,7 @@ class _InputTransactionScreenState
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(inputTransactionProvider);
+    final pos = ref.watch(posProvider);
 
     ref.listen<InputTransactionState>(inputTransactionProvider, (previous, next) {
       final walletsJustArrived =
@@ -540,6 +618,8 @@ class _InputTransactionScreenState
                   ),
                 ],
               ),
+              if (_showPos) _buildPosPicker(pos),
+              if (_showPos) _buildPosRemaining(pos),
             ]),
           ),
         ),

@@ -2,7 +2,10 @@ import 'package:arthava/core/money_rejection.dart';
 import 'package:arthava/core/app_notification.dart';
 import 'package:arthava/core/colors.dart';
 import 'package:arthava/core/formatters.dart';
+import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/models/saving_model.dart';
+import 'package:arthava/providers/pos_provider.dart';
+import 'package:arthava/screens/pos/pos_picker_field.dart';
 import 'package:arthava/providers/savings_provider.dart';
 import 'package:arthava/theme/app_text_styles.dart';
 import 'package:arthava/widgets/app_amount_display.dart';
@@ -113,6 +116,7 @@ class _SavingDetailScreenState extends ConsumerState<SavingDetailScreen> {
     final locationController = TextEditingController(text: saving.location ?? '');
     final notesController = TextEditingController(text: saving.notes ?? '');
     var busy = false; // ketuk ganda tidak memproses dua kali
+    int? posId = saving.posId;
 
     showAppFormSheet<void>(
       context: context,
@@ -135,6 +139,12 @@ class _SavingDetailScreenState extends ConsumerState<SavingDetailScreen> {
             const SizedBox(height: 14),
             _fieldLabel("Catatan"),
             AppTextField(controller: notesController, hint: "Tulis catatan...", maxLines: 2),
+            const SizedBox(height: 14),
+            PosPickerField(
+              kind: PosKind.save,
+              selectedId: posId,
+              onChanged: (id) => setSheetState(() => posId = id),
+            ),
             const SizedBox(height: 20),
             AppPrimaryButton(
               label: "Simpan Perubahan",
@@ -155,6 +165,7 @@ class _SavingDetailScreenState extends ConsumerState<SavingDetailScreen> {
                         isDeposit: isDeposit,
                         location: locationController.text.trim(),
                         notes: notesController.text.trim(),
+                        posId: ref.read(posProvider).validPosId(posId, PosKind.save),
                       );
                   if (context.mounted) {
                     Navigator.pop(context);
@@ -239,6 +250,7 @@ class _SavingDetailScreenState extends ConsumerState<SavingDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final savingsState = ref.watch(savingsProvider);
+    ref.watch(posProvider); // pos dimuat sebelum sheet dibuka
     final history = savingsState.groupedSavings[widget.savingName] ?? [];
     final currentBalance = history.fold<double>(0, (sum, item) => sum + item.amount);
     final Map<int, String> walletNames = {for (final w in savingsState.wallets) w['id'] as int: w['name'].toString()};

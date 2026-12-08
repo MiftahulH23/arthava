@@ -146,6 +146,7 @@ class InputTransactionNotifier extends AutoDisposeNotifier<InputTransactionState
     required bool isReadOnly,
     required TransactionModel? transactionToEdit,
     required bool initialIsExpense,
+    int? posId,
   }) async {
     if (amountText.isEmpty || selectedCategoryId == null) {
       return const TransactionSaveResult(false, "Jumlah dan Kategori wajib diisi!");
@@ -195,6 +196,7 @@ class InputTransactionNotifier extends AutoDisposeNotifier<InputTransactionState
           'p_amount': amount,
           'p_date': DateFormat('yyyy-MM-dd').format(selectedDate),
           'p_note': noteText,
+          'p_pos_id': posId,
         });
 
         return const TransactionSaveResult(true, "Berhasil! Uang dipotong dari tabungan.");
@@ -231,6 +233,7 @@ class InputTransactionNotifier extends AutoDisposeNotifier<InputTransactionState
         'p_amount': amount,
         'p_date': DateFormat('yyyy-MM-dd').format(selectedDate),
         'p_note': finalNote,
+        'p_pos_id': posId,
       });
 
       return transactionToEdit == null

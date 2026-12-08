@@ -4,16 +4,29 @@
 
 Diekspor user dari SQL Editor pada 2026-09-24 (schema `public`). Sumber resmi untuk plan dan agent; anon key tidak bisa membaca skema. Minta ekspor ulang bila ragu kolom sudah berubah.
 
+## `budget_periods`
+
+| Kolom | Tipe | Null | Default |
+|---|---|---|---|
+| `id` | bigint | TIDAK |  |
+| `user_id` | uuid | TIDAK | `auth.uid()` |
+| `start_date` | date | TIDAK |  |
+| `end_date` | date | TIDAK |  |
+| `is_migrated` | boolean | TIDAK | `false` |
+| `created_at` | timestamp with time zone | TIDAK | `now()` |
+
 ## `budgets`
 
 | Kolom | Tipe | Null | Default |
 |---|---|---|---|
 | `id` | bigint | TIDAK |  |
-| `user_id` | uuid | TIDAK |  |
-| `category_id` | bigint | TIDAK |  |
+| `user_id` | uuid | TIDAK | `auth.uid()` |
+| `category_id` | bigint | ya |  |
 | `amount` | numeric | TIDAK | `0` |
-| `month` | integer | TIDAK |  |
-| `year` | integer | TIDAK |  |
+| `month` | integer | ya (lama) |  |
+| `year` | integer | ya (lama) |  |
+| `period_id` | bigint | ya |  |
+| `pos_id` | bigint | ya |  |
 | `created_at` | timestamp with time zone | TIDAK | `timezone('utc'::text, now())` |
 
 ## `categories`
@@ -73,6 +86,17 @@ Diekspor user dari SQL Editor pada 2026-09-24 (schema `public`). Sumber resmi un
 | `current_value` | double precision | TIDAK | `0` |
 | `created_at` | timestamp with time zone | ya | `timezone('utc'::text, now())` |
 
+## `pos`
+
+| Kolom | Tipe | Null | Default |
+|---|---|---|---|
+| `id` | bigint | TIDAK |  |
+| `user_id` | uuid | TIDAK | `auth.uid()` |
+| `name` | text | TIDAK |  |
+| `kind` | text (`spend`/`save`) | TIDAK |  |
+| `sort_order` | integer | TIDAK | `0` |
+| `created_at` | timestamp with time zone | TIDAK | `now()` |
+
 ## `profiles`
 
 | Kolom | Tipe | Null | Default |
@@ -100,6 +124,7 @@ Diekspor user dari SQL Editor pada 2026-09-24 (schema `public`). Sumber resmi un
 | `created_at` | timestamp with time zone | ya | `now()` |
 | `wallet_id` | bigint | ya |  |
 | `blocked_reason` | text | ya |  |
+| `pos_id` | bigint | ya |  |
 
 ## `savings`
 
@@ -112,6 +137,8 @@ Diekspor user dari SQL Editor pada 2026-09-24 (schema `public`). Sumber resmi un
 | `location` | text | ya |  |
 | `notes` | text | ya |  |
 | `created_at` | timestamp with time zone | TIDAK | `timezone('utc'::text, now())` |
+| `pos_id` | bigint | ya |  |
+| `entry_date` | date | TIDAK | tanggal WIB hari ini |
 
 ## `targets`
 
@@ -138,6 +165,7 @@ Diekspor user dari SQL Editor pada 2026-09-24 (schema `public`). Sumber resmi un
 | `note` | text | ya |  |
 | `created_at` | timestamp with time zone | ya | `now()` |
 | `wallet_id` | bigint | ya |  |
+| `pos_id` | bigint | ya |  |
 
 ## `wallets`
 
@@ -220,3 +248,6 @@ Fungsi: `handle_new_user`. Trigger di schema public: tidak ada (trigger `handle_
 - Aturan saldo dompet (migrasi `202609280001_wallet_spend_guard.sql`, dijalankan 2026-09-28): `wallet_spend_guard(p_wallet_id, p_amount, p_suffix default '')` mengunci dompet dan menolak uang keluar yang melewati `balance − min_balance` dengan pesan tunggal `Saldo dompet <nama> tidak cukup! Bisa dipakai: Rp <jumlah>` (`rupiah_text`). Dipakai `save_transaction` (baru & edit, efek bersih per dompet), `delete_transaction` (hapus pemasukan), `transfer_between_wallets`, `deposit_to_target`, `saving_transaction`, `edit_saving_item`, `delete_saving_item`, `lock_wallet_with_balance` (investasi, zakat) dan `debt_move_wallet` (semua RPC utang; akhiran "Hapus saja" dipertahankan).
 - Tagihan rutin tertahan (migrasi `202609280002_recurring_blocked.sql`, dijalankan 2026-09-28): `run_due_recurring` tidak menjalankan periode pengeluaran yang melewati "bisa dipakai" dompet; `next_run_date` tetap di periode itu dan `blocked_reason` berisi pesan saldo (dikosongkan saat berhasil jalan). Beranda menampilkan jadwal aktif yang `blocked_reason`-nya terisi.
 - Perbaikan review aturan saldo (migrasi `202609280003_balance_rules_review.sql`, dijalankan 2026-09-28): `rupiah_text` membulatkan ke bawah; `delete_debt(p_refund)` membalik efek uang masuk lebih dulu (yang dicek efek bersih); `run_due_recurring` memproses pemasukan sebelum pengeluaran pada dompet yang sama.
+- Pos (migrasi `202612040001_pos.sql`, dijalankan 2026-12-04): `transactions`, `recurring_transactions` dan `savings` punya `pos_id → pos` ON DELETE SET NULL. Trigger `pos_guard` menolak pos milik user lain atau sifat yang salah (`spend` untuk transaksi/rutin, `save` untuk tabungan) dan mengosongkan pos pada pemasukan serta transaksi `[SAVING_ID:`/`[DEBT_ID:`. RPC `save_transaction`, `saving_transaction`, `spend_from_saving`, `edit_saving_item` menerima `p_pos_id` (default null); `run_due_recurring` meneruskan pos jadwal. Pos awal (Kebutuhan, Keinginan, Tabungan) dibuat `seed_default_pos` lewat `handle_new_user`. `savings.entry_date` = tanggal setor/ambil.
+- Project Supabase ini juga dipakai app lain di schema `nabung`; `auth.users` dipakai bersama. Jangan ubah schema `nabung`.
+- Anggaran per periode (migrasi `202612040002_budget_periods.sql`, dijalankan 2026-12-04): `budget_periods` tidak boleh tumpang tindih per user (trigger `budget_period_guard`, kunci advisory per user). `budgets.period_id → budget_periods` dan `budgets.pos_id → pos`, keduanya ON DELETE CASCADE; unik per `(period_id, pos, kategori)`. Baris pos tanpa kategori = anggaran pos; dengan kategori = batas kategori (hanya pos `spend`, kategori pengeluaran). Tulis lewat RPC `save_budget_period(p_id, p_start, p_end, p_items)` (mengganti seluruh anggaran periode) dan `set_budget(p_period_id, p_pos_id, p_category_id, p_amount)` (≤ 0 menghapus). `month`/`year` hanya untuk baris lama; saat migrasi tabel kosong.

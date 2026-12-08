@@ -2,19 +2,12 @@ import 'package:arthava/core/transaction_tags.dart';
 import 'package:arthava/models/debt_model.dart';
 import 'package:arthava/models/recurring_transaction_model.dart';
 import 'package:arthava/models/target_model.dart';
-
-class BudgetSummary {
-  final double totalSpent;
-  final double totalBudget;
-
-  const BudgetSummary({required this.totalSpent, required this.totalBudget});
-
-  double get ratio => totalBudget <= 0 ? 0 : totalSpent / totalBudget;
-}
+import 'package:arthava/services/pos_budget.dart';
 
 /// Data empat kartu ringkasan Beranda (spec §7.2). null = tampilkan empty state.
 class HomeSummary {
-  final BudgetSummary? budget;
+  /// Periode anggaran yang memuat hari ini; null = belum ada periode.
+  final PeriodSummary? budget;
   final TargetModel? target;
   final RecurringTransactionModel? nextBill;
   final DebtModel? debt;
@@ -26,31 +19,9 @@ class HomeSummary {
 }
 
 /// Transaksi yang hanya memindahkan uang (tabungan / utang-piutang), bukan
-/// pengeluaran sungguhan. Sama dengan pengecualian di budget_provider.
+/// pengeluaran sungguhan. Sama dengan pengecualian di pos_budget.
 bool isInternalMutationNote(String? note) =>
     (note ?? '').contains('[SAVING_ID:') || isDebtMutation(note);
-
-BudgetSummary? summarizeBudgets({
-  required List<Map<String, dynamic>> budgets,
-  required List<Map<String, dynamic>> monthTransactions,
-}) {
-  if (budgets.isEmpty) return null;
-  final budgetCategoryIds = <int>{};
-  var totalBudget = 0.0;
-  for (final b in budgets) {
-    budgetCategoryIds.add(b['category_id'] as int);
-    totalBudget += (b['amount'] as num).toDouble();
-  }
-  var totalSpent = 0.0;
-  for (final t in monthTransactions) {
-    if (isInternalMutationNote(t['note']?.toString())) continue;
-    final catId = t['category_id'] as int?;
-    final isExpense = (t['categories']?['is_expense'] as bool?) ?? false;
-    if (catId == null || !isExpense || !budgetCategoryIds.contains(catId)) continue;
-    totalSpent += (t['amount'] as num).toDouble();
-  }
-  return BudgetSummary(totalSpent: totalSpent, totalBudget: totalBudget);
-}
 
 double _progress(TargetModel t) => t.targetAmount <= 0 ? 0 : t.savedAmount / t.targetAmount;
 

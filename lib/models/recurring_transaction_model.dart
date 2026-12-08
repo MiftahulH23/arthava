@@ -14,6 +14,8 @@ class RecurringTransactionModel {
   /// Pesan saldo kurang bila jadwal tertahan (run_due_recurring); null = normal.
   final String? blockedReason;
 
+  final int? posId;
+
   RecurringTransactionModel({
     required this.id,
     required this.userId,
@@ -27,6 +29,7 @@ class RecurringTransactionModel {
     this.category,
     this.walletId,
     this.blockedReason,
+    this.posId,
   });
 
   factory RecurringTransactionModel.fromJson(Map<String, dynamic> json) {
@@ -43,6 +46,7 @@ class RecurringTransactionModel {
       category: json['categories'], // Akan berisi relasi ke tabel categories
       walletId: json['wallet_id'],
       blockedReason: json['blocked_reason'],
+      posId: json['pos_id'] as int?,
     );
   }
 }

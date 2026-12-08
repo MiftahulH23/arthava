@@ -124,6 +124,7 @@ class SavingsNotifier extends AutoDisposeNotifier<SavingsState> {
     required int walletId,
     String? location,
     String? notes,
+    int? posId,
   }) async {
     // Satu transaksi database (RPC saving_transaction, migration 202609260006):
     // cek saldo dompet/tabungan, baris tabungan, transaksi bertanda, saldo dompet.
@@ -136,6 +137,7 @@ class SavingsNotifier extends AutoDisposeNotifier<SavingsState> {
         'p_location': location,
         'p_notes': notes,
         'p_date': DateFormat('yyyy-MM-dd').format(DateTime.now()),
+        'p_pos_id': posId,
       });
     } on PostgrestException catch (e) {
       const prefix = 'SAVING_INSUFFICIENT:';
@@ -218,6 +220,7 @@ class SavingsNotifier extends AutoDisposeNotifier<SavingsState> {
     required bool isDeposit,
     required String location,
     required String notes,
+    int? posId,
   }) async {
     // Atomik di database (RPC edit_saving_item, migration 202609260006).
     try {
@@ -227,6 +230,8 @@ class SavingsNotifier extends AutoDisposeNotifier<SavingsState> {
         'p_is_deposit': isDeposit,
         'p_location': location,
         'p_notes': notes,
+        // null mengosongkan pos; form mengirim pos lama bila tidak diubah.
+        'p_pos_id': posId,
       });
     } on PostgrestException catch (e) {
       if (e.code == 'P0001') throw MoneyRejection(e.message);

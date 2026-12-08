@@ -34,37 +34,6 @@ DebtModel debt(int id, double remaining, {String type = 'payable', String status
     });
 
 void main() {
-  group('summarizeBudgets', () {
-    test('null bila tidak ada anggaran bulan ini', () {
-      expect(summarizeBudgets(budgets: [], monthTransactions: []), isNull);
-    });
-
-    test('hanya pengeluaran pada kategori beranggaran, tanpa mutasi internal', () {
-      final s = summarizeBudgets(
-        budgets: [
-          {'category_id': 1, 'amount': 1500000},
-          {'category_id': 2, 'amount': 500000},
-        ],
-        monthTransactions: [
-          {'amount': 100000, 'category_id': 1, 'note': 'makan', 'categories': {'is_expense': true}},
-          {'amount': 50000, 'category_id': 2, 'note': null, 'categories': {'is_expense': true}},
-          {'amount': 999, 'category_id': 3, 'note': '', 'categories': {'is_expense': true}}, // tidak dianggarkan
-          {'amount': 700000, 'category_id': 1, 'note': 'gaji', 'categories': {'is_expense': false}}, // pemasukan
-          {'amount': 250000, 'category_id': 1, 'note': 'x [SAVING_ID:3]', 'categories': {'is_expense': true}},
-          {'amount': 300000, 'category_id': 1, 'note': 'y [DEBT_ID:9]', 'categories': {'is_expense': true}},
-        ],
-      )!;
-      expect(s.totalBudget, 2000000);
-      expect(s.totalSpent, 150000);
-      expect(s.ratio, closeTo(0.075, 1e-9));
-    });
-
-    test('ratio 0 bila total anggaran 0 (tidak membagi dengan nol)', () {
-      final s = summarizeBudgets(budgets: [{'category_id': 1, 'amount': 0}], monthTransactions: [])!;
-      expect(s.ratio, 0);
-    });
-  });
-
   group('pickTarget', () {
     test('deadline terdekat di antara yang belum tercapai', () {
       final t = pickTarget([

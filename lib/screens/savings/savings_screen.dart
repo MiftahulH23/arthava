@@ -1,8 +1,11 @@
 import 'package:arthava/core/app_notification.dart';
 import 'package:arthava/core/colors.dart';
 import 'package:arthava/core/formatters.dart';
+import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/models/saving_model.dart';
+import 'package:arthava/providers/pos_provider.dart';
 import 'package:arthava/providers/savings_provider.dart';
+import 'package:arthava/screens/pos/pos_picker_field.dart';
 import 'package:arthava/screens/savings/saving_detail_screen.dart';
 import 'package:arthava/theme/app_text_styles.dart';
 import 'package:arthava/widgets/app_amount_display.dart';
@@ -48,6 +51,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
     final amountController = TextEditingController();
     final initialWallets = ref.read(savingsProvider).wallets;
     int? selectedWalletId = initialWallets.isNotEmpty ? initialWallets.first['id'] as int : null;
+    int? posId;
     var busy = false; // cegah ketuk ganda menyetor dua kali
 
     showAppFormSheet<void>(
@@ -95,6 +99,12 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                   color: AppColors.primary,
                 ),
               ),
+              const SizedBox(height: 14),
+              PosPickerField(
+                kind: PosKind.save,
+                selectedId: posId,
+                onChanged: (id) => setSheetState(() => posId = id),
+              ),
               const SizedBox(height: 20),
               AppPrimaryButton(
                 label: "Simpan Tabungan",
@@ -129,6 +139,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                             walletId: selectedWalletId!,
                             location: locationController.text.trim(),
                             notes: notesController.text.trim(),
+                            posId: ref.read(posProvider).validPosId(posId, PosKind.save),
                           );
                       if (context.mounted) {
                         if (error != null) {
@@ -230,6 +241,8 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
     final initialWallets = ref.read(savingsProvider).wallets;
     int? selectedWalletId = initialWallets.isNotEmpty ? initialWallets.first['id'] as int : null;
     final actionColor = isDeposit ? AppColors.primary : AppColors.tintOrange;
+    // Nilai awal: pos terakhir tabungan ini.
+    int? posId = ref.read(posProvider).lastBySaving[savingKey(groupName)];
     var busy = false;
 
     showAppFormSheet<void>(
@@ -264,6 +277,12 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
               AppSurfaceCard(
                 child: AppAmountField(controller: amountController, label: "Nominal", color: actionColor),
               ),
+              const SizedBox(height: 14),
+              PosPickerField(
+                kind: PosKind.save,
+                selectedId: posId,
+                onChanged: (id) => setSheetState(() => posId = id),
+              ),
               const SizedBox(height: 20),
               AppPrimaryButton(
                 label: isDeposit ? "Konfirmasi Setoran" : "Konfirmasi Penarikan",
@@ -287,6 +306,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
                         savingName: groupName,
                         amount: amt,
                         walletId: selectedWalletId!,
+                        posId: ref.read(posProvider).validPosId(posId, PosKind.save),
                       );
                   busy = false;
                   if (!context.mounted) return;
@@ -397,6 +417,7 @@ class _SavingsScreenState extends ConsumerState<SavingsScreen> {
   @override
   Widget build(BuildContext context) {
     final savingsState = ref.watch(savingsProvider);
+    ref.watch(posProvider); // pos dimuat sebelum sheet dibuka
     final isLoading = savingsState.isLoading;
     final groupedSavings = savingsState.groupedSavings;
     final totalSavings = savingsState.totalSavings;
