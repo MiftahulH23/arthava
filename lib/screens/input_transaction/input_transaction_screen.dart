@@ -312,7 +312,6 @@ class _InputTransactionScreenState
 
   void _onTypeSelected(bool isExpenseBtn) {
     if (_isReadOnly) return;
-    final wallets = ref.read(inputTransactionProvider).wallets;
     setState(() {
       _isExpense = isExpenseBtn;
       _selectedCategoryId = null;
@@ -320,7 +319,7 @@ class _InputTransactionScreenState
       if (!isExpenseBtn) {
         _isFromSaving = false;
         _selectedSavingName = null;
-        if (wallets.isNotEmpty) _selectedWalletId = wallets.first['id'];
+        _selectedWalletId = ref.read(inputTransactionProvider).defaultWalletId;
       }
     });
   }
@@ -330,7 +329,7 @@ class _InputTransactionScreenState
       _isFromSaving = false;
       _selectedSavingName = null;
       _resetPos();
-      if (state.wallets.isNotEmpty) _selectedWalletId = state.wallets.first['id'];
+      _selectedWalletId = state.defaultWalletId;
     });
   }
 
@@ -514,7 +513,7 @@ class _InputTransactionScreenState
       final walletsJustArrived =
           (previous == null || previous.wallets.isEmpty) && next.wallets.isNotEmpty;
       if (walletsJustArrived && _selectedWalletId == null && !_isFromSaving) {
-        setState(() => _selectedWalletId = next.wallets.first['id']);
+        setState(() => _selectedWalletId = next.defaultWalletId);
       }
 
       final categoriesJustArrived =

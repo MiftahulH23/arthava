@@ -12,6 +12,16 @@ class InputTransactionState {
   final int? tabunganCategoryId;
   final bool isSaving;
 
+  /// Dompet transaksi terakhir user (dipakai sebagai pilihan awal form).
+  final int? lastWalletId;
+
+  /// Dompet terakhir dipakai bila masih ada, kalau tidak dompet pertama.
+  int? get defaultWalletId {
+    if (wallets.isEmpty) return null;
+    if (wallets.any((w) => w['id'] == lastWalletId)) return lastWalletId;
+    return wallets.first['id'] as int;
+  }
+
   const InputTransactionState({
     this.categories = const [],
     this.wallets = const [],
@@ -19,6 +29,7 @@ class InputTransactionState {
     this.savingNamesList = const [],
     this.tabunganCategoryId,
     this.isSaving = false,
+    this.lastWalletId,
   });
 
   InputTransactionState copyWith({
@@ -29,6 +40,7 @@ class InputTransactionState {
     int? tabunganCategoryId,
     bool clearTabunganCategoryId = false,
     bool? isSaving,
+    int? lastWalletId,
   }) {
     return InputTransactionState(
       categories: categories ?? this.categories,
@@ -39,6 +51,7 @@ class InputTransactionState {
           ? null
           : (tabunganCategoryId ?? this.tabunganCategoryId),
       isSaving: isSaving ?? this.isSaving,
+      lastWalletId: lastWalletId ?? this.lastWalletId,
     );
   }
 }
@@ -74,13 +87,21 @@ class InputTransactionNotifier extends AutoDisposeNotifier<InputTransactionState
   Future<void> fetchWallets() async {
     try {
       final userId = _supabase.auth.currentUser!.id;
-      final res = await _supabase
-          .from('wallets')
-          .select()
-          .eq('user_id', userId)
-          .order('name');
-
-      state = state.copyWith(wallets: List<Map<String, dynamic>>.from(res));
+      final results = await Future.wait([
+        _supabase.from('wallets').select().eq('user_id', userId).order('name', ascending: true),
+        _supabase
+            .from('transactions')
+            .select('wallet_id')
+            .eq('user_id', userId)
+            .not('wallet_id', 'is', null)
+            .order('created_at', ascending: false)
+            .limit(1),
+      ]);
+      final last = results[1];
+      state = state.copyWith(
+        wallets: List<Map<String, dynamic>>.from(results[0]),
+        lastWalletId: last.isEmpty ? null : last.first['wallet_id'] as int?,
+      );
     } catch (e) {
       debugPrint("Error fetch wallets: $e");
     }
