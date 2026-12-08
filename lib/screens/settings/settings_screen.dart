@@ -162,13 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: 'Tentang Aplikasi',
               subtitle: 'Versi 1.0.0',
               showChevron: true,
-              onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Aplikasi Arthava v1.0 by Miftahul Huda'),
-                  ),
-                );
-              },
+              onTap: () => AppNotification.info(context, 'Aplikasi Arthava v1.0 by Miftahul Huda'),
             ),
             AppListRow(
               leading: const AppIconTile(

@@ -103,7 +103,7 @@ void main() {
     testWidgets('Batal: tidak memanggil callback apa pun', (tester) async {
       var calls = 0;
       await open(tester, 'Harian', onDate: (_) => calls++, onRange: (_) => calls++);
-      await tester.tap(find.text('Batal'));
+      await tester.tap(find.bySemanticsLabel('Batal'));
       await tester.pumpAndSettle();
       expect(calls, 0);
     });

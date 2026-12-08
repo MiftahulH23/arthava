@@ -46,7 +46,7 @@ void main() {
     );
     await tester.tap(find.text('buka'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Batal'));
+    await tester.tap(find.bySemanticsLabel('Batal'));
     await tester.pumpAndSettle();
     expect(result, isNull);
   });

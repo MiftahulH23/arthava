@@ -34,6 +34,7 @@ Don't hand-roll an equivalent; add an optional parameter with a test.
 | Cards | `AppHeroCard`, `AppSurfaceCard`, `AppSummaryWidget`, `AppCallout` |
 | Progress, badges | `AppProgressBar`, `AppProgressRing`, `AppChip`, `AppCountBadge` |
 | Buttons, inputs | `AppPrimaryButton`, `AppPillButton`, `AppPill`, `AppSwitch`, `AppTextField`, `AppAmountField` |
+| Pos | `AppPosPicker` (chip pos opsional + "+ Baru") |
 | Other | `AppAmountDisplay`, `AppSwipeActions`, `AppEmptyState`, `AppBottomNav`, `AppSystemUi` |
 
 ## Modals
@@ -41,8 +42,10 @@ Don't hand-roll an equivalent; add an optional parameter with a test.
 All modals share one look; `test/architecture/modal_consistency_test.dart`
 enforces it and its `_legacy` list stays empty.
 
-- Confirm or choose: `showAppConfirmDialog`, `showAppChoiceDialog`
-- Form or list: `showAppFormSheet`
+- Confirm or choose: `showAppConfirmDialog`, `showAppChoiceDialog` (Arthava card:
+  rounded white card, full-width buttons; never a Cupertino alert)
+- Form or list: `showAppFormSheet` (bold title left, round × close right;
+  no iOS "Batal" text link)
 - Dates: `showAppDatePicker`, `showAppMonthPicker`, `showAppYearPicker`,
   `showAppDateRangePicker`, `showAppPeriodPicker`
 - Blocking load: `runWithAppLoading`

@@ -1,6 +1,5 @@
 import 'package:arthava/core/colors.dart';
 import 'package:arthava/widgets/app_swipe_actions.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -42,7 +41,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hapus'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
     await tester.pumpAndSettle();
     expect(deleted, 1);
   });
@@ -135,7 +134,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hapus Transaksi?'), findsOneWidget);
     expect(find.text('Data transaksi akan dihapus permanen.'), findsOneWidget);
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
     await tester.pumpAndSettle();
     expect(deleted, isTrue);
   });

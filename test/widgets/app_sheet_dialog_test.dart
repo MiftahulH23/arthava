@@ -3,7 +3,6 @@ import 'package:flutter/rendering.dart';
 import 'package:arthava/widgets/app_dialogs.dart';
 import 'package:arthava/widgets/app_page_scaffold.dart';
 import 'package:arthava/widgets/app_sheet.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -16,7 +15,7 @@ Widget _opener(Future<void> Function(BuildContext) onOpen) => Builder(
     );
 
 void main() {
-  testWidgets('showAppFormSheet menampilkan header Batal·judul dan menutup saat Batal', (tester) async {
+  testWidgets('showAppFormSheet menampilkan judul + tombol tutup dan menutup saat ditekan', (tester) async {
     await pumpApp(tester, _opener((context) => showAppFormSheet<void>(
       context: context,
       title: 'Buat Anggaran',
@@ -24,10 +23,10 @@ void main() {
     )));
     await tester.tap(find.text('buka'));
     await tester.pumpAndSettle();
-    expect(find.text('Batal'), findsOneWidget);
+    expect(find.bySemanticsLabel('Batal'), findsOneWidget);
     expect(find.text('Buat Anggaran'), findsOneWidget);
     expect(find.text('isi form'), findsOneWidget);
-    await tester.tap(find.text('Batal'));
+    await tester.tap(find.bySemanticsLabel('Batal'));
     await tester.pumpAndSettle();
     expect(find.text('isi form'), findsNothing);
   });
@@ -41,7 +40,7 @@ void main() {
     }));
     await tester.tap(find.text('buka'));
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoAlertDialog), findsOneWidget);
+    expect(find.text('Data ini akan dihapus permanen.'), findsOneWidget);
     await tester.tap(find.text('Batal'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('buka'));
@@ -51,16 +50,17 @@ void main() {
     expect(results, [false, true]);
   });
 
-  testWidgets('tombol Batal di sheet minimal 44 dan berupa tombol', (tester) async {
+  testWidgets('tombol tutup (×) di sheet minimal 44, berupa tombol berlabel Batal', (tester) async {
     await pumpApp(tester, Builder(builder: (context) => Scaffold(body: TextButton(
       onPressed: () => showAppFormSheet<void>(context: context, title: 'Buat Anggaran', builder: (_) => const Text('isi')),
       child: const Text('buka'),
     ))));
     await tester.tap(find.text('buka'));
     await tester.pumpAndSettle();
-    final batal = find.ancestor(of: find.text('Batal'), matching: find.byType(Semantics)).first;
+    final batal = find.bySemanticsLabel('Batal');
     expect(tester.getSize(batal).height, greaterThanOrEqualTo(44));
-    expect(tester.getSemantics(find.text('Batal')), containsSemantics(isButton: true));
+    expect(tester.getSemantics(batal), containsSemantics(isButton: true));
+    expect(find.text('Batal'), findsNothing);
   });
 
   testWidgets('showAppChoiceDialog mengembalikan nilai pilihan, null saat Batal', (tester) async {
@@ -81,7 +81,7 @@ void main() {
       await tester.tap(find.text('buka'));
       await tester.pumpAndSettle();
       expect(find.text('Pilih cara menghapus.'), findsOneWidget);
-      await tester.tap(find.widgetWithText(CupertinoDialogAction, tapLabel));
+      await tester.tap(find.widgetWithText(TextButton, tapLabel));
       await tester.pumpAndSettle();
     }
     expect(results, ['refund', 'keep', null]);
@@ -110,7 +110,7 @@ void main() {
     expect(destructive, AppColors.expense);
   });
 
-  testWidgets('showAppFormSheet trailing: aksi di kanan header, sejajar Batal & judul', (tester) async {
+  testWidgets('showAppFormSheet trailing: aksi di kanan header, sejajar judul, sebelum tombol tutup', (tester) async {
     var taps = 0;
     await pumpApp(tester, _opener((context) => showAppFormSheet<void>(
           context: context,
@@ -122,10 +122,10 @@ void main() {
     await tester.pumpAndSettle();
     final reset = tester.getRect(find.text('Reset'));
     final title = tester.getRect(find.text('Filter Transaksi'));
-    final batal = tester.getRect(find.text('Batal'));
+    final close = tester.getRect(find.bySemanticsLabel('Batal'));
     expect(reset.center.dy, closeTo(title.center.dy, 1));
     expect(reset.left, greaterThanOrEqualTo(title.right));
-    expect(batal.right, lessThanOrEqualTo(title.left));
+    expect(close.left, greaterThanOrEqualTo(reset.right));
     expect(tester.widget<Text>(find.text('Reset')).style!.color, AppColors.expense);
     await tester.tap(find.text('Reset'));
     expect(taps, 1);
