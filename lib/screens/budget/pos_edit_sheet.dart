@@ -9,6 +9,7 @@ import 'package:arthava/theme/app_text_styles.dart';
 import 'package:arthava/widgets/app_buttons.dart';
 import 'package:arthava/widgets/app_dialogs.dart';
 import 'package:arthava/widgets/app_segmented_control.dart';
+import 'package:arthava/widgets/app_swipe_tabs.dart';
 import 'package:arthava/widgets/app_sheet.dart';
 import 'package:arthava/widgets/app_text_field.dart';
 import 'package:flutter/material.dart';
@@ -98,7 +99,7 @@ class _PosFormState extends ConsumerState<_PosForm> {
   @override
   Widget build(BuildContext context) {
     final save = _kind == PosKind.save;
-    return Column(
+    final form = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -106,11 +107,11 @@ class _PosFormState extends ConsumerState<_PosForm> {
           AppSegmentedControl(
             labels: const ['Belanja', 'Menabung'],
             selectedIndex: save ? 1 : 0,
-            onChanged: (i) => setState(() => _kind = i == 1 ? PosKind.save : PosKind.spend),
+            onChanged: _setKind,
           ),
           const SizedBox(height: 14),
         ],
-        AppTextField(controller: _name, label: 'Nama Pos', hint: 'Contoh: Hiburan', textCapitalization: TextCapitalization.words),
+        AppTextField(controller: _name, label: 'Nama Pos', hint: save ? 'Contoh: Dana Darurat' : 'Contoh: Hiburan', textCapitalization: TextCapitalization.words),
         if (_hasPeriod) ...[
           const SizedBox(height: 14),
           AppTextField(
@@ -132,6 +133,11 @@ class _PosFormState extends ConsumerState<_PosForm> {
         ],
       ],
     );
+    if (widget.item != null) return form;
+    // Geser sheet ke kiri/kanan = ganti Belanja/Menabung.
+    return AppSwipeTabs(index: save ? 1 : 0, count: 2, onChanged: _setKind, child: form);
   }
+
+  void _setKind(int i) => setState(() => _kind = i == 1 ? PosKind.save : PosKind.spend);
 }
 

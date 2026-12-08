@@ -37,6 +37,10 @@ Don't hand-roll an equivalent; add an optional parameter with a test.
 | Pos | `AppPosPicker` (chip pos opsional + "+ Baru") |
 | Other | `AppAmountDisplay`, `AppSwipeActions`, `AppEmptyState`, `AppBottomNav`, `AppSystemUi` |
 
+An `AppSegmentedControl` that switches content (screen or sheet) is wrapped in
+`AppSwipeTabs` so swiping also switches tabs. Filter chips (`AppChipTabs` for
+periods) are not.
+
 ## Modals
 
 All modals share one look; `test/architecture/modal_consistency_test.dart`
