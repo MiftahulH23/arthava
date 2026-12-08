@@ -37,7 +37,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _selectedIndex = 0;
-  bool _transactionsIsExpense = false;
+  bool _transactionsIsExpense = true;
 
   // [FIX] Setelah migrasi TransactionHistoryScreen/StatsScreen ke provider
   // autoDispose, mengganti ValueKey saja tidak lagi cukup untuk memaksa
@@ -236,7 +236,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                 const SizedBox(width: 14),
                 GestureDetector(
                   onTap: () async {
-                    bool isPengeluaran = _selectedIndex == 1 && _transactionsIsExpense;
+                    bool isPengeluaran = _selectedIndex != 1 || _transactionsIsExpense;
                     await Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -344,7 +344,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
-          bool isPengeluaran = _selectedIndex == 1 && _transactionsIsExpense;
+          bool isPengeluaran = _selectedIndex != 1 || _transactionsIsExpense;
           await Navigator.push(
             context,
             MaterialPageRoute(

@@ -4,10 +4,13 @@ import 'package:arthava/providers/home_provider.dart';
 import 'package:arthava/providers/home_summary.dart';
 import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/screens/home/home_screen.dart';
+import 'package:arthava/screens/input_transaction/input_transaction_screen.dart';
+import 'package:arthava/screens/transaction_history/transactions_tab_screen.dart';
 import 'package:arthava/services/pos_budget.dart';
 import 'package:arthava/widgets/app_list_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../helpers/pump_app.dart';
 
@@ -209,5 +212,20 @@ void main() {
     );
     expect(find.text('Tagihan Bayar Kos belum terbayar'), findsOneWidget);
     expect(find.text('Saldo dompet BCA tidak cukup! Bisa dipakai: Rp 5.000'), findsOneWidget);
+  });
+
+  testWidgets('tombol + dari Beranda membuka form Pengeluaran', (tester) async {
+    await pumpHome(tester, const HomeState(isLoading: false));
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<InputTransactionScreen>(find.byType(InputTransactionScreen)).initialIsExpense, isTrue);
+  });
+
+  testWidgets('tab Transaksi dibuka di Pengeluaran', (tester) async {
+    await pumpHome(tester, const HomeState(isLoading: false));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.receipt));
+    await tester.pump();
+    expect(tester.widget<TransactionsTabScreen>(find.byType(TransactionsTabScreen)).initialIsExpense, isTrue);
   });
 }
