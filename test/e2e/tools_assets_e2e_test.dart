@@ -16,7 +16,7 @@ import 'package:arthava/models/investment_model.dart';
 import 'package:arthava/providers/calendar_provider.dart';
 import 'package:arthava/providers/category_provider.dart';
 import 'package:arthava/providers/investment_provider.dart';
-import 'package:arthava/services/ai_context_service.dart';
+import 'package:arthava/services/ai_tools.dart';
 import 'package:arthava/services/export_report_service.dart';
 import 'package:arthava/services/zakat_service.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -376,14 +376,24 @@ void main() {
               data.transactions.every((x) => (x.note ?? '').contains('[Dompet: E2E Export W]')),
           data.transactions.map((x) => x.note).toList());
 
-      final ctx = await buildFinancialContext(db);
-      check('A1 konteks AI memuat dompet user dan saldonya', ctx.contains('* E2E Export W: Rp750.000'), ctx.split('\n').take(8).join(' / '));
-      check('A2 konteks AI: rekap April 2099 tanpa mutasi tabungan/utang',
-          ctx.contains('[Bulan: April 2099]') &&
-              ctx.contains('- Total Pemasukan: Rp1.000.000') &&
-              ctx.contains('- Total Pengeluaran: Rp250.000') &&
-              ctx.contains('    - E2E Makan: Rp250.000'),
-          ctx.substring(0, ctx.length.clamp(0, 900)));
+      final ai = AiToolRunner(SupabaseAiDataSource(db));
+      final pos = await ai.run('posisi_keuangan', {});
+      check('A1 alat AI posisi_keuangan memuat dompet user dan saldonya',
+          (pos['dompet'] as List).any((w) => w['nama'] == 'E2E Export W' && w['saldo'] == 750000), pos['dompet']);
+      final april = {'dari': '2099-04-01', 'sampai': '2099-04-30', 'kelompokkan': 'kategori'};
+      final out = await ai.run('ringkas_transaksi', {...april, 'jenis': 'pengeluaran'});
+      final inc = await ai.run('ringkas_transaksi', {...april, 'jenis': 'pemasukan'});
+      check('A2 alat AI April 2099 tanpa mutasi tabungan/utang (sama dengan export)',
+          out['total'] == 250000 &&
+              (out['kelompok'] as List).any((g) => g['nama'] == 'E2E Makan' && g['total'] == 250000) &&
+              inc['total'] == 1000000,
+          (out, inc));
+      final three = await ai.run('cari_transaksi', {'dari': '2099-04-04', 'sampai': '2099-04-06'});
+      check('A3 rentang 3 hari hanya berisi transaksi di rentang itu',
+          three['jumlah'] == 1 &&
+              three['total_pengeluaran'] == 200000 &&
+              (three['transaksi'] as List).every((x) => x['tanggal'] == '2099-04-05'),
+          three);
     } finally {
       await t.cleanup();
       report('export & AI');
