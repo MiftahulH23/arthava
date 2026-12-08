@@ -58,6 +58,7 @@ class _Input extends InputTransactionNotifier {
     required bool isReadOnly,
     required TransactionModel? transactionToEdit,
     required bool initialIsExpense,
+    int? posId,
   }) async =>
       TransactionSaveResult(false, reject ?? 'uji');
 }

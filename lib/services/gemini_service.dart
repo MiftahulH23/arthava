@@ -5,7 +5,7 @@ import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:image_picker/image_picker.dart';
 
 class GeminiService {
-  static String get _apiKey {
+  static String get apiKey {
     if (!Env.hasGemini) {
       throw Exception('Fitur AI belum aktif: GEMINI_API_KEY belum diisi di env.json.');
     }
@@ -16,7 +16,7 @@ class GeminiService {
     List<XFile> imageFiles,
   ) async {
     try {
-      final model = GenerativeModel(model: 'gemini-2.5-flash', apiKey: _apiKey);
+      final model = GenerativeModel(model: 'gemini-2.5-flash', apiKey: apiKey);
 
       // Siapkan keranjang buat nampung Teks + Semua Gambar
       List<Part> promptParts = [];
@@ -68,44 +68,6 @@ class GeminiService {
       debugPrint("Error Gemini AI: $e");
       // Lempar pesan error aslinya ke layar HP biar kita nggak nebak-nebak
       throw Exception("AI Error: $e");
-    }
-  }
-
-  static Future<String?> askFinancialAdvisor(
-    String question,
-    String financialContext,
-  ) async {
-    try {
-      final model = GenerativeModel(
-        model: 'gemini-2.5-flash',
-        apiKey: _apiKey,
-      );
-
-      // Ini "Mantra" (System Prompt) biar AI-nya punya kepribadian dan pintar
-      final promptText =
-          '''
-Kamu adalah asisten keuangan pribadi (AI Financial Advisor) di aplikasi Arthava yang cerdas, ramah, dan asik. Jangan memperkenalkan diri dengan nama.
-Gaya bahasamu santai, profesional, dan mudah dimengerti (gunakan sapaan "aku/kamu" atau "gue/lu" yang asik).
-
-Berikut adalah RINGKASAN DATA KEUANGAN USER sebagai konteksmu:
-$financialContext
-
-Tugasmu:
-1. Jawab pertanyaan user BERDASARKAN data keuangan di atas.
-2. Jika user bertanya apakah uangnya cukup untuk membeli sesuatu, Cek "Rincian Posisi Uang (Dompet)" untuk melihat di dompet mana uangnya cukup, dan berikan saran bayar pakai apa.
-3. Berikan analisa, kritik membangun (roasting halus jika boros), atau pujian jika hemat.
-4. Berikan tips keuangan yang praktis.
-5. Jika user bertanya hal di luar topik keuangan/produktivitas, tolak dengan sopan dan arahkan kembali ke topik keuangan.
-
-Pertanyaan User: "$question"
-''';
-
-      final response = await model.generateContent([Content.text(promptText)]);
-
-      return response.text;
-    } catch (e) {
-      debugPrint("Error Gemini Advisor: $e");
-      return "Waduh bos, sistemku lagi agak error nih. Coba lagi nanti ya! 🙏\n(Error: $e)";
     }
   }
 }

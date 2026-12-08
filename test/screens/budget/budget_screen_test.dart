@@ -1,127 +1,103 @@
-import 'package:arthava/core/colors.dart';
+import 'package:arthava/core/money_rejection.dart';
 import 'package:arthava/models/budget_model.dart';
-import 'package:arthava/models/category_model.dart';
-import 'package:arthava/providers/budget_provider.dart';
+import 'package:arthava/providers/pos_budget_provider.dart';
 import 'package:arthava/screens/budget/budget_screen.dart';
-import 'package:arthava/widgets/app_page_scaffold.dart';
-import 'package:arthava/widgets/app_progress.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
+import '../../helpers/fake_pos_budget.dart';
 import '../../helpers/pump_app.dart';
 
-class _FakeBudgetNotifier extends BudgetNotifier {
-  _FakeBudgetNotifier(this._initial);
-  final BudgetState _initial;
-  final deleted = <int>[];
-  var copyResult = true;
-  @override
-  BudgetState build() => _initial;
-  @override
-  Future<void> deleteBudget(int id) async => deleted.add(id);
-  @override
-  Future<bool> copyFromLastMonth() async => copyResult;
-}
+late FakePosBudget _fake;
 
-final _food = CategoryModel(id: 1, name: 'Makan', isExpense: true, iconName: 'tag');
-final _shop = CategoryModel(id: 2, name: 'Belanja', isExpense: true, iconName: 'tag');
-final _fun = CategoryModel(id: 3, name: 'Hiburan', isExpense: true, iconName: 'tag');
-
-BudgetState _filledState() => BudgetState(
-      isLoading: false,
-      selectedMonth: DateTime(2026, 9),
-      budgets: [
-        BudgetModel(id: 10, categoryId: 1, amount: 1500000, month: 9, year: 2026, category: _food),
-        BudgetModel(id: 11, categoryId: 2, amount: 1500000, month: 9, year: 2026, category: _shop),
-        BudgetModel(id: 12, categoryId: 3, amount: 1000000, month: 9, year: 2026, category: _fun),
-      ],
-      spendingMap: {1: 1230000, 2: 1690000, 3: 100000},
-      allCategories: [_food, _shop, _fun],
-      totalBudget: 4000000,
-      totalSpent: 3020000,
-    );
-
-Future<_FakeBudgetNotifier> _pump(WidgetTester tester, BudgetState state) async {
-  final fake = _FakeBudgetNotifier(state);
-  await pumpApp(
-    tester,
-    const BudgetScreen(),
-    overrides: [budgetProvider.overrideWith(() => fake)],
-  );
+Future<void> _pump(WidgetTester tester, PosBudgetState state) async {
+  _fake = FakePosBudget(state);
+  await pumpApp(tester, const BudgetScreen(), overrides: [posBudgetProvider.overrideWith(() => _fake)], size: const Size(390, 1000));
   await tester.pumpAndSettle();
-  return fake;
 }
+
+PosBudgetState _filled({List<BudgetModel>? budgets}) =>
+    PosBudgetState(periods: [kPeriod, kPrevPeriod], data: samplePeriodData(budgets: budgets), isLoading: false);
+
+Future<void> _settle(WidgetTester tester) => tester.pumpAndSettle(const Duration(seconds: 5));
 
 void main() {
-  testWidgets('menampilkan judul besar, hero, pemilih bulan, dan baris anggaran', (tester) async {
-    await _pump(tester, _filledState());
-
-    expect(find.text('Anggaran'), findsWidgets);
-    expect(find.text('September 2026'), findsOneWidget);
-    expect(find.text('Terpakai Bulan Ini'), findsOneWidget);
-    expect(find.text('Total Anggaran'), findsOneWidget);
-    expect(find.text('Makan'), findsOneWidget);
-    expect(find.text('Belanja'), findsOneWidget);
-    expect(find.byType(FloatingActionButton), findsNothing);
-    expect(find.byType(AppNavAction), findsOneWidget);
+  testWidgets('tanpa periode: empty state dengan Buat Periode', (tester) async {
+    await _pump(tester, const PosBudgetState(isLoading: false));
+    expect(find.text('Belum ada periode anggaran'), findsOneWidget);
+    expect(find.text('Buat Periode'), findsOneWidget);
   });
 
-  testWidgets('warna status mengikuti threshold 80% dan 100% (Review Focus #4)', (tester) async {
-    await _pump(tester, _filledState());
-
-    final colors = tester
-        .widgetList<AppProgressBar>(find.byType(AppProgressBar))
-        .map((bar) => bar.color)
-        .toList();
-    // hero (putih) + Makan 82% (oranye) + Belanja 113% (merah) + Hiburan 10% (primary)
-    expect(colors, containsAll([AppColors.tintOrange, AppColors.expense, AppColors.primary]));
-  });
-
-  testWidgets('empty state tetap punya tombol + dan "Salin Bulan Lalu" (Review Focus #5)', (tester) async {
-    await _pump(tester, BudgetState(isLoading: false, selectedMonth: DateTime(2026, 9)));
-
-    expect(find.text('Belum ada anggaran'), findsOneWidget);
-    expect(find.text('Salin Bulan Lalu'), findsOneWidget);
-    expect(find.byType(AppNavAction), findsOneWidget);
-  });
-
-  testWidgets('tombol + membuka sheet "Buat Anggaran" dengan field lengkap', (tester) async {
-    await _pump(tester, _filledState());
-
-    await tester.tap(find.byType(AppNavAction));
+  testWidgets('tanpa periode: Buat Periode tetap menampilkan kolom tiap pos', (tester) async {
+    await _pump(tester, const PosBudgetState(isLoading: false, allPos: [kNeed, kWant, kSave]));
+    await tester.tap(find.text('Buat Periode'));
     await tester.pumpAndSettle();
-
-    expect(find.text('Buat Anggaran'), findsOneWidget);
-    expect(find.text('Batal'), findsOneWidget);
-    expect(find.text('Periode Anggaran'), findsOneWidget);
-    expect(find.text('Kategori'), findsOneWidget);
-    expect(find.text('Pilih Kategori'), findsOneWidget);
-    expect(find.text('Batas Maksimal (Limit)'), findsOneWidget);
-    expect(find.text('Simpan Anggaran'), findsOneWidget);
+    expect(find.text('Kebutuhan'), findsOneWidget);
+    expect(find.text('Keinginan'), findsOneWidget);
+    expect(find.text('Tabungan (target)'), findsOneWidget);
   });
 
-  testWidgets('geser baris → Hapus → dialog "Yakin hapus anggaran ini?" → deleteBudget(id)', (tester) async {
-    final fake = await _pump(tester, _filledState());
-
-    await tester.drag(find.text('Belanja'), const Offset(-200, 0));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hapus'));
-    await tester.pumpAndSettle();
-    expect(find.text('Hapus?'), findsOneWidget);
-    expect(find.text('Yakin hapus anggaran ini?'), findsOneWidget);
-
-    await tester.tap(find.text('Hapus').last);
-    await tester.pumpAndSettle();
-    expect(fake.deleted, [11]);
+  testWidgets('hero dan daftar pos sesuai mockup', (tester) async {
+    await _pump(tester, _filled());
+    expect(find.textContaining('Sisa untuk belanja'), findsOneWidget);
+    expect(find.text('Rp 125.000'), findsOneWidget);
+    expect(find.text('Terpakai Rp 2.875.000 dari Rp 3.000.000'), findsOneWidget);
+    expect(find.text('lewat Rp 150.000'), findsOneWidget);
+    expect(find.text('sisa Rp 350.000'), findsOneWidget);
+    expect(find.text('kurang Rp 400.000'), findsOneWidget);
+    expect(find.text('Terkumpul Rp 600.000 dari Rp 1.000.000'), findsOneWidget);
+    expect(find.text('Belum diberi pos'), findsOneWidget);
+    expect(find.text('Rp 75.000'), findsOneWidget);
   });
 
-  testWidgets('Salin Bulan Lalu tanpa data → toast "Tidak ada data anggaran bulan lalu."', (tester) async {
-    final fake = await _pump(tester, BudgetState(isLoading: false, selectedMonth: DateTime(2026, 9)));
-    fake.copyResult = false;
+  testWidgets('total lewat tampil dengan kata; pos tanpa anggaran tampil terpakai', (tester) async {
+    await _pump(tester, _filled(budgets: const [BudgetModel(id: 1, periodId: 7, posId: 1, amount: 1000000)]));
+    expect(find.text('Lewat Rp 1.875.000'), findsOneWidget);
+    expect(find.text('Rp 650.000 terpakai'), findsOneWidget); // Keinginan tanpa anggaran
+    expect(find.text('terkumpul Rp 600.000'), findsOneWidget); // Tabungan tanpa target
+  });
 
-    await tester.tap(find.text('Salin Bulan Lalu'));
+  testWidgets('panah: hanya ke periode lama yang ada', (tester) async {
+    await _pump(tester, _filled());
+    await tester.tap(find.byIcon(PhosphorIconsBold.caretLeft));
+    await tester.tap(find.byIcon(PhosphorIconsBold.caretRight));
+    expect(_fake.calls, ['step:-1']);
+  });
+
+  testWidgets('periode baru: tanggal saran, salin periode lalu, kirim item per pos', (tester) async {
+    await _pump(tester, _filled());
+    await tester.tap(find.byTooltip('Tambah'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Periode Baru'));
+    await tester.pumpAndSettle();
+    expect(find.text('25 Des 2026 – 24 Jan 2027'), findsOneWidget);
+    await tester.tap(find.text('Salin periode lalu'));
+    await tester.pumpAndSettle();
+    expect(find.text('1.800.000'), findsOneWidget);
+    expect(find.text('1 batas kategori ikut disimpan.'), findsOneWidget);
+    await tester.ensureVisible(find.text('Simpan Periode'));
+    await tester.tap(find.text('Simpan Periode'));
+    await tester.pumpAndSettle();
+    final saved = _fake.saved.single;
+    expect(saved['id'], isNull);
+    expect(saved['start'], DateTime(2026, 12, 25));
+    expect(saved['items'], [(1, null, 1800000.0), (2, null, 700000.0), (1, 10, 500000.0)]);
+    await _settle(tester);
+  });
+
+  testWidgets('tolakan server tampil, sheet tetap terbuka', (tester) async {
+    await _pump(tester, _filled());
+    _fake.reject = const MoneyRejection('Periode bertabrakan dengan 25 Nov 2026 – 24 Des 2026.');
+    await tester.tap(find.byTooltip('Tambah'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Periode Baru'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Simpan Periode'));
+    await tester.tap(find.text('Simpan Periode'));
     await tester.pump();
-    expect(find.text('Tidak ada data anggaran bulan lalu.'), findsOneWidget);
-    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(find.text('Periode bertabrakan dengan 25 Nov 2026 – 24 Des 2026.'), findsOneWidget);
+    expect(find.text('Simpan Periode'), findsOneWidget);
+    await _settle(tester);
   });
 }

@@ -1,6 +1,5 @@
 import 'package:arthava/providers/debt_provider.dart';
 import 'package:arthava/screens/debt/debt_detail_screen.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:arthava/widgets/app_swipe_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -72,7 +71,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hapus Cicilan?'), findsOneWidget);
     expect(find.text('Sisa tagihan bertambah Rp 500.000 dan saldo BCA dikembalikan.'), findsOneWidget);
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
     await tester.pumpAndSettle();
 
     expect(fake.calls, contains('deletePayment:1:10'));
@@ -91,7 +90,7 @@ void main() {
       find.text('Data utang ini dan seluruh riwayat cicilannya akan dihapus permanen. Kembalikan saldo dompet seperti sebelum utang ini dicatat?'),
       findsOneWidget,
     );
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus saja'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus saja'));
     await tester.pumpAndSettle();
 
     expect(fake.calls, contains('deleteDebt:1'));
@@ -109,7 +108,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Hapus utang'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus & kembalikan saldo'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus & kembalikan saldo'));
     await tester.pumpAndSettle();
     expect(fake.calls, contains('deleteDebt:1:refund'));
     expect(find.text('Utang dihapus dan saldo dikembalikan!'), findsOneWidget);
@@ -134,7 +133,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Hapus & kembalikan saldo'), findsNothing);
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
     await tester.pumpAndSettle();
     expect(fake.calls, contains('deleteDebt:1'));
     await flushToast(tester);
@@ -150,7 +149,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Hapus utang'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus saja'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus saja'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('Data utang tidak ditemukan.'), findsNothing);

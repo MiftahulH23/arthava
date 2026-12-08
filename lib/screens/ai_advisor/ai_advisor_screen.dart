@@ -1,7 +1,7 @@
 import 'package:arthava/core/app_notification.dart';
 import 'package:arthava/core/colors.dart';
-import 'package:arthava/services/ai_context_service.dart';
-import 'package:arthava/services/gemini_service.dart';
+import 'package:arthava/services/ai_chat.dart';
+import 'package:arthava/services/ai_tools.dart';
 import 'package:arthava/theme/app_text_styles.dart';
 import 'package:arthava/widgets/app_list_row.dart';
 import 'package:arthava/widgets/app_page_scaffold.dart';
@@ -18,14 +18,30 @@ class AiSessionManager {
   List<Map<String, dynamic>> messages = [];
   DateTime? lastActive;
 
+  /// Sesi obrolan AI (riwayat + alat), dibuat saat pesan pertama dikirim.
+  AiChat? chat;
+
+  String? _userId;
+
   void clearSession() {
     messages.clear();
     lastActive = null;
+    chat = null;
+  }
+
+  /// Sesi milik satu akun: ganti akun (logout → login lain) mengosongkan
+  /// pesan dan sesi Gemini, supaya riwayat & nama data akun lama tidak terbawa.
+  void bindUser(String? userId) {
+    if (userId != _userId) clearSession();
+    _userId = userId;
   }
 }
 
 class AiAdvisorScreen extends StatefulWidget {
-  const AiAdvisorScreen({super.key});
+  const AiAdvisorScreen({super.key, this.chatFactory});
+
+  /// Pembuat sesi AI; default memakai Supabase + Gemini. Diganti di tes.
+  final Future<AiChat> Function()? chatFactory;
 
   @override
   State<AiAdvisorScreen> createState() => _AiAdvisorScreenState();
@@ -34,22 +50,28 @@ class AiAdvisorScreen extends StatefulWidget {
 class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
   final TextEditingController _chatController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  SupabaseClient get _supabase => Supabase.instance.client;
 
   final List<Map<String, dynamic>> _messages = [];
   bool _isLoading = false;
-  String _financialContext = ""; 
   
   final _session = AiSessionManager(); 
 
   @override
   void initState() {
     super.initState();
-    _fetchFinancialContext();
     _loadChatSession();
   }
 
+  static String? _currentUserId() {
+    try {
+      return Supabase.instance.client.auth.currentUser?.id;
+    } catch (_) {
+      return null; // Supabase belum diinisialisasi (tes widget)
+    }
+  }
+
   void _loadChatSession() {
+    _session.bindUser(_currentUserId());
     final now = DateTime.now();
     if (_session.lastActive != null && now.difference(_session.lastActive!).inMinutes < 10) {
       _messages.addAll(_session.messages);
@@ -57,7 +79,7 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
       _session.clearSession();
       final greeting = {
         'isUser': false,
-        'text': "Halo bos! 👋 Aku asisten keuanganmu. Aku udah dapet akses VIP ke seluruh brankas tabungan dan riwayat keuanganmu nih! Mau bahas target nabung atau cek pengeluaran hari ini?"
+        'text': 'Halo! 👋 Aku bisa cek transaksimu untuk tanggal berapa pun, per pos, kategori, atau dompet. Mau tanya apa?'
       };
       _messages.add(greeting);
       _session.messages.add(greeting);
@@ -66,19 +88,30 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
   }
 
   
- // [UPDATE BIKIN GEMI MAKIN PINTER] Rincian Tabungan & Dompet Dibongkar Habis!
-  Future<void> _fetchFinancialContext() async {
+  static Future<AiChat> _defaultChat() async {
+    final source = SupabaseAiDataSource(Supabase.instance.client);
+    final refs = await source.refs();
+    return AiChat(
+      port: GeminiChatPort(systemInstruction: buildAiSystemInstruction(today: DateTime.now(), refs: refs)),
+      runner: AiToolRunner(source),
+    );
+  }
+
+  Future<String> _ask(String text) async {
     try {
-      _financialContext = await buildFinancialContext(_supabase);
-      debugPrint("Kertas Contekan Multi-Bulan, Tabungan, & Dompet:\n$_financialContext");
+      final chat = _session.chat ??= await (widget.chatFactory ?? _defaultChat)();
+      final answer = await chat.ask(text);
+      if (!chat.isHealthy && identical(_session.chat, chat)) _session.chat = null;
+      return answer;
     } catch (e) {
-      _financialContext = "Data keuangan belum tersedia atau gagal dimuat.";
+      debugPrint('Gagal membuat sesi AI: $e');
+      return kAiErrorMessage;
     }
   }
 
   Future<void> _sendMessage() async {
     final text = _chatController.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || _isLoading) return;
 
     setState(() {
       _messages.add({'isUser': true, 'text': text});
@@ -91,17 +124,14 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
     _chatController.clear();
     _scrollToBottom();
 
-    final response = await GeminiService.askFinancialAdvisor(text, _financialContext);
+    final response = await _ask(text);
     if (!mounted) return;
 
     setState(() {
       _isLoading = false;
-      if (response != null) {
-        _messages.add({'isUser': false, 'text': response});
-        
-        _session.messages = List.from(_messages);
-        _session.lastActive = DateTime.now();
-      }
+      _messages.add({'isUser': false, 'text': response});
+      _session.messages = List.from(_messages);
+      _session.lastActive = DateTime.now();
     });
     _scrollToBottom();
   }

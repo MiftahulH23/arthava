@@ -1,339 +1,264 @@
-import 'package:arthava/core/app_notification.dart';
-import 'package:arthava/core/category_visuals.dart';
 import 'package:arthava/core/colors.dart';
 import 'package:arthava/core/formatters.dart';
-import 'package:arthava/models/category_model.dart';
-import 'package:arthava/providers/budget_provider.dart';
-import 'package:arthava/screens/budget/budget_detail_screen.dart';
+import 'package:arthava/models/budget_period_model.dart';
+import 'package:arthava/models/pos_model.dart';
+import 'package:arthava/providers/pos_budget_provider.dart';
+import 'package:arthava/screens/budget/budget_period_sheet.dart';
+import 'package:arthava/screens/budget/pos_detail_screen.dart';
+import 'package:arthava/screens/budget/pos_edit_sheet.dart';
+import 'package:arthava/screens/budget/unassigned_screen.dart';
+import 'package:arthava/services/pos_budget.dart';
 import 'package:arthava/theme/app_text_styles.dart';
-import 'package:arthava/widgets/app_amount_display.dart';
 import 'package:arthava/widgets/app_buttons.dart';
+import 'package:arthava/widgets/app_dialogs.dart';
 import 'package:arthava/widgets/app_empty_state.dart';
 import 'package:arthava/widgets/app_grouped_section.dart';
 import 'package:arthava/widgets/app_hero_card.dart';
 import 'package:arthava/widgets/app_list_row.dart';
 import 'package:arthava/widgets/app_page_scaffold.dart';
-import 'package:arthava/widgets/app_pickers.dart';
 import 'package:arthava/widgets/app_progress.dart';
-import 'package:arthava/widgets/app_select_row.dart';
 import 'package:arthava/widgets/app_sheet.dart';
-import 'package:arthava/widgets/app_surface_card.dart';
-import 'package:arthava/widgets/app_swipe_actions.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+
+/// Status singkat satu pos untuk baris daftar dan detail.
+({String text, Color color}) posStatus(PosSummary s) {
+  if (s.pos.kind == PosKind.save) {
+    if (s.budget == null) return (text: 'terkumpul ${formatRupiah(s.used)}', color: AppColors.textSecondary);
+    final short = s.budget! - s.used;
+    return short <= 0
+        ? (text: 'tercapai', color: AppColors.primary)
+        : (text: 'kurang ${formatRupiah(short)}', color: AppColors.textPrimary);
+  }
+  if (s.budget == null) return (text: '${formatRupiah(s.used)} terpakai', color: AppColors.textSecondary);
+  return s.isOver
+      ? (text: 'lewat ${formatRupiah(-s.left!)}', color: AppColors.expense)
+      : (text: 'sisa ${formatRupiah(s.left!)}', color: AppColors.textPrimary);
+}
 
 class BudgetScreen extends ConsumerWidget {
   const BudgetScreen({super.key});
 
-  /// Warna status anggaran. Threshold sama persis dengan versi lama:
-  /// > 100% merah, > 80% oranye, selain itu warna utama.
-  static Color statusColor(double progress) {
-    if (progress > 1) return AppColors.expense;
-    if (progress > 0.8) return AppColors.tintOrange;
-    return AppColors.primary;
-  }
-
-  void _changeMonth(WidgetRef ref, int offset) {
-    ref.read(budgetProvider.notifier).changeMonth(offset);
-  }
-
-  /// Sheet "Pilih Periode" (dulu AlertDialog) — pemilih bulan bersama
-  /// (Plan B3b, spec G17). Mengembalikan bulan terpilih atau null bila batal.
-  /// Dipakai pill bulan di header dan baris "Periode Anggaran" di sheet "Buat Anggaran".
-  static Future<DateTime?> _pickPeriod(BuildContext context, DateTime initial) {
-    final currentYear = DateTime.now().year;
-    return showAppMonthPicker(
+  Future<void> _add(BuildContext context) async {
+    final choice = await showAppChoiceDialog<String>(
       context: context,
-      title: 'Pilih Periode',
-      initialMonth: initial,
-      firstYear: currentYear - 5,
-      lastYear: currentYear + 5,
+      title: 'Tambah',
+      message: 'Buat periode anggaran atau pos baru.',
+      choices: const [
+        AppDialogChoice(label: 'Periode Baru', value: 'period'),
+        AppDialogChoice(label: 'Pos Baru', value: 'pos'),
+      ],
     );
-  }
-
-  Future<void> _openMonthPicker(BuildContext context, WidgetRef ref, DateTime selectedMonth) async {
-    final picked = await _pickPeriod(context, selectedMonth);
-    if (!context.mounted || picked == null) return;
-    ref.read(budgetProvider.notifier).setMonth(picked);
-  }
-
-  Future<void> _copyFromLastMonth(BuildContext context, WidgetRef ref) async {
-    try {
-      final copied = await ref.read(budgetProvider.notifier).copyFromLastMonth();
-      if (!copied) {
-        if (context.mounted) AppNotification.error(context, "Tidak ada data anggaran bulan lalu.");
-        return;
-      }
-      if (context.mounted) AppNotification.success(context, "Berhasil menyalin anggaran!");
-    } catch (e) {
-      if (context.mounted) AppNotification.error(context, "Gagal menyalin: $e");
+    if (!context.mounted) return;
+    if (choice == 'period') {
+      await showBudgetPeriodSheet(context);
+    } else if (choice == 'pos') {
+      await showPosEditSheet(context);
     }
   }
 
-  Future<void> _deleteBudget(WidgetRef ref, int id) async {
-    await ref.read(budgetProvider.notifier).deleteBudget(id);
-  }
-
-  void _showFormSheet(BuildContext context, WidgetRef ref, DateTime selectedMonth, List<CategoryModel> allCategories) {
-    int? selectedCatId;
-    DateTime period = DateTime(selectedMonth.year, selectedMonth.month);
-    final amountController = TextEditingController();
-
+  void _openPeriods(BuildContext context, WidgetRef ref) {
+    final state = ref.read(posBudgetProvider);
     showAppFormSheet<void>(
       context: context,
-      title: 'Buat Anggaran',
-      builder: (context) => StatefulBuilder(
-        builder: (context, setSheetState) => Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            AppGroupedSection(
-              children: [
+      title: 'Periode',
+      builder: (sheet) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppGroupedSection(
+            children: [
+              for (final p in state.periods)
                 AppListRow(
-                  leading: const AppIconTile(icon: PhosphorIconsFill.calendarBlank, color: AppColors.primary),
-                  title: 'Periode Anggaran',
-                  value: DateFormat('MMM yyyy', 'id_ID').format(period),
-                  showChevron: true,
-                  onTap: () async {
-                    final picked = await _pickPeriod(context, period);
-                    if (picked != null) setSheetState(() => period = picked);
+                  title: p.label,
+                  trailing: p.id == state.selected?.id
+                      ? const Icon(PhosphorIconsBold.check, color: AppColors.primary, size: 20)
+                      : null,
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    ref.read(posBudgetProvider.notifier).select(p);
                   },
                 ),
-                AppSelectRow<int>(
-                  leading: const AppIconTile(icon: PhosphorIconsFill.tag, color: AppColors.expense),
-                  title: 'Kategori',
-                  placeholder: 'Pilih Kategori',
-                  value: selectedCatId,
-                  options: [for (final c in allCategories) AppSelectOption(c.id, c.name)],
-                  onChanged: (v) => setSheetState(() => selectedCatId = v),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-            AppSurfaceCard(
-              child: AppAmountField(
-                controller: amountController,
-                label: 'Batas Maksimal (Limit)',
-                color: AppColors.primary,
-              ),
-            ),
-            const SizedBox(height: 20),
+            ],
+          ),
+          const SizedBox(height: 14),
+          if (state.selected != null)
             AppPrimaryButton(
-              label: 'Simpan Anggaran',
-              onPressed: () async {
-                if (selectedCatId == null || amountController.text.isEmpty) return;
-                try {
-                  await ref.read(budgetProvider.notifier).addBudget(
-                        categoryId: selectedCatId!,
-                        month: period.month,
-                        year: period.year,
-                        amount: parseRupiah(amountController.text).toDouble(),
-                      );
-                  if (context.mounted) Navigator.pop(context);
-                  if (context.mounted) AppNotification.success(context, "Berhasil ditambahkan!");
-                } catch (e) {
-                  if (context.mounted) AppNotification.error(context, e.toString());
-                }
+              label: 'Ubah Periode Ini',
+              onPressed: () {
+                Navigator.pop(sheet);
+                showBudgetPeriodSheet(context, period: state.selected);
               },
             ),
-          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _periodBar(BuildContext context, WidgetRef ref, PosBudgetState state) {
+    final notifier = ref.read(posBudgetProvider.notifier);
+    final period = state.selected!;
+    return Row(
+      children: [
+        AppPill(
+          label: '',
+          icon: PhosphorIconsBold.caretLeft,
+          onTap: notifier.canStepBack ? () => notifier.step(-1) : null,
         ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: AppPill(
+            label: period.label,
+            icon: PhosphorIconsFill.calendarBlank,
+            trailing: const Icon(PhosphorIconsRegular.caretDown, size: 16, color: AppColors.textSecondary),
+            expand: true,
+            onTap: () => _openPeriods(context, ref),
+          ),
+        ),
+        const SizedBox(width: 8),
+        AppPill(
+          label: '',
+          icon: PhosphorIconsBold.caretRight,
+          onTap: notifier.canStepForward ? () => notifier.step(1) : null,
+        ),
+      ],
+    );
+  }
+
+  Widget _hero(PeriodSummary s, BudgetPeriodModel period) {
+    final over = s.remaining < 0;
+    final now = DateTime.now();
+    return AppHeroCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppHeroLabel(period.contains(now) ? 'Sisa untuk belanja · ${period.daysLeft(now)} hari lagi' : 'Sisa untuk belanja'),
+          const SizedBox(height: 4),
+          AppHeroAmount(over ? 'Lewat ${formatRupiah(-s.remaining)}' : formatRupiah(s.remaining), fontSize: 26),
+          const SizedBox(height: 6),
+          Text(
+            'Terpakai ${formatRupiah(s.spent)} dari ${formatRupiah(s.spendBudget)}',
+            style: AppTextStyles.caption.copyWith(color: AppColors.white),
+          ),
+          const SizedBox(height: 12),
+          AppProgressBar(
+            value: s.spendBudget <= 0 ? (s.spent > 0 ? 1 : 0) : s.spent / s.spendBudget,
+            color: over ? AppColors.expense : AppColors.white,
+            onDark: true,
+          ),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(budgetProvider);
-    final monthLabel = DateFormat('MMMM yyyy', 'id_ID').format(state.selectedMonth);
-    final double totalProgress = state.totalBudget == 0 ? 0 : state.totalSpent / state.totalBudget;
-
+    final state = ref.watch(posBudgetProvider);
+    final data = state.data;
     return AppPageScaffold(
       title: 'Anggaran',
       backLabel: 'Beranda',
-      actions: [
-        AppNavAction.add(
-          onPressed: () => _showFormSheet(context, ref, state.selectedMonth, state.allCategories),
-        ),
-      ],
+      actions: [AppNavAction.add(onPressed: () => _add(context))],
       children: [
-        Row(
-          children: [
-            AppPill(label: '', icon: PhosphorIconsBold.caretLeft, onTap: () => _changeMonth(ref, -1)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: AppPill(
-                label: monthLabel,
-                icon: PhosphorIconsFill.calendarBlank,
-                trailing: const Icon(PhosphorIconsRegular.caretDown, size: 16, color: AppColors.textSecondary),
-                expand: true,
-                onTap: () => _openMonthPicker(context, ref, state.selectedMonth),
-              ),
-            ),
-            const SizedBox(width: 8),
-            AppPill(label: '', icon: PhosphorIconsBold.caretRight, onTap: () => _changeMonth(ref, 1)),
-          ],
-        ),
-        AppHeroCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const AppHeroLabel('Terpakai Bulan Ini'),
-                        const SizedBox(height: 4),
-                        AppHeroAmount(formatRupiah(state.totalSpent), fontSize: 26),
-                      ],
-                    ),
-                  ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      const AppHeroLabel('Total Anggaran'),
-                      const SizedBox(height: 4),
-                      Text(
-                        formatRupiah(state.totalBudget),
-                        style: AppTextStyles.headline.copyWith(color: AppColors.white),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              AppProgressBar(
-                value: totalProgress,
-                color: state.totalSpent > state.totalBudget ? AppColors.expense : AppColors.white,
-                onDark: true,
-              ),
-            ],
-          ),
-        ),
         if (state.isLoading)
           const Padding(
             padding: EdgeInsets.only(top: 60),
             child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
           )
-        else if (state.budgets.isEmpty)
+        else if (data == null)
           AppEmptyState(
             icon: PhosphorIconsFill.chartDonut,
-            title: 'Belum ada anggaran',
+            title: 'Belum ada periode anggaran',
+            subtitle: 'Tentukan tanggal mulai dan selesai, lalu bagi uangmu ke tiap pos.',
             action: AppPillButton(
-              label: 'Salin Bulan Lalu',
-              icon: PhosphorIconsBold.copy,
-              onPressed: () => _copyFromLastMonth(context, ref),
+              label: 'Buat Periode',
+              icon: PhosphorIconsBold.plus,
+              onPressed: () => showBudgetPeriodSheet(context),
             ),
           )
-        else
+        else ...[
+          _periodBar(context, ref, state),
+          _hero(data.summary, data.period),
           AppGroupedSection(
+            header: 'Pos',
             children: [
-              for (final budget in state.budgets)
-                Builder(
-                  builder: (context) {
-                    final spent = state.spendingMap[budget.categoryId] ?? 0;
-                    final progress = budget.amount == 0 ? 0.0 : spent / budget.amount;
-                    final color = statusColor(progress);
-                    return AppSwipeActions(
-                      key: ValueKey(budget.id),
-                      deleteConfirmTitle: 'Hapus?',
-                      deleteConfirmMessage: 'Yakin hapus anggaran ini?',
-                      onDelete: () => _deleteBudget(ref, budget.id),
-                      child: _BudgetRow(
-                        icon: categoryIcon(budget.category?.name ?? ''),
-                        name: budget.category?.name ?? "-",
-                        spent: spent,
-                        limit: budget.amount,
-                        progress: progress,
-                        color: color,
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(builder: (context) => BudgetDetailScreen(budget: budget)),
-                          );
-                        },
-                      ),
-                    );
-                  },
+              for (final item in data.summary.items) _PosRow(item: item),
+              if (data.summary.unassigned > 0)
+                AppListRow(
+                  title: 'Belum diberi pos',
+                  value: formatRupiah(data.summary.unassigned),
+                  showChevron: true,
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UnassignedScreen())),
                 ),
             ],
           ),
+        ],
       ],
     );
   }
 }
 
-/// Baris anggaran sesuai mockup: nama kiri + "Rp terpakai / Rp limit" kanan
-/// di satu baris, progress selebar konten di bawahnya.
-class _BudgetRow extends StatelessWidget {
-  const _BudgetRow({
-    required this.icon,
-    required this.name,
-    required this.spent,
-    required this.limit,
-    required this.progress,
-    required this.color,
-    required this.onTap,
-  });
+class _PosRow extends StatelessWidget {
+  const _PosRow({required this.item});
 
-  final IconData icon;
-  final String name;
-  final double spent;
-  final double limit;
-  final double progress;
-  final Color color;
-  final VoidCallback onTap;
+  final PosSummary item;
 
   @override
   Widget build(BuildContext context) {
+    final status = posStatus(item);
+    final save = item.pos.kind == PosKind.save;
+    final budget = item.budget;
+    final subtitle = budget == null
+        ? (save ? 'Tanpa target' : 'Tanpa anggaran')
+        : save
+            ? 'Terkumpul ${formatRupiah(item.used)} dari ${formatRupiah(budget)}'
+            : '${formatRupiah(item.used)} dari ${formatRupiah(budget)}';
+    final progress = budget == null || budget <= 0 ? null : item.used / budget;
     return InkWell(
-      onTap: onTap,
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => PosDetailScreen(posId: item.pos.id)),
+      ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            AppIconTile(icon: icon, color: color),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(name, style: AppTextStyles.bodyStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
-                      ),
-                      const SizedBox(width: 8),
-                      Flexible(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerRight,
-                          child: Text.rich(
-                            TextSpan(
-                              children: [
-                                TextSpan(
-                                  text: formatRupiah(spent),
-                                  style: AppTextStyles.caption.copyWith(color: color, fontWeight: FontWeight.w700),
-                                ),
-                                TextSpan(text: " / ${formatRupiah(limit)}", style: AppTextStyles.caption),
-                              ],
-                            ),
-                            maxLines: 1,
-                          ),
-                        ),
-                      ),
-                    ],
+            Row(
+              children: [
+                Expanded(
+                  child: Text(item.pos.name, style: AppTextStyles.bodyStrong, maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      status.text,
+                      maxLines: 1,
+                      style: AppTextStyles.subhead.copyWith(color: status.color, fontWeight: FontWeight.w700),
+                    ),
                   ),
-                  const SizedBox(height: 8),
-                  AppProgressBar(value: progress, color: color, height: 6),
-                ],
-              ),
+                  ),
+                ),
+                const SizedBox(width: 4),
+                const Icon(PhosphorIconsRegular.caretRight, size: 16, color: AppColors.textSecondary),
+              ],
             ),
+            const SizedBox(height: 2),
+            Text(subtitle, style: AppTextStyles.caption),
+            if (progress != null) ...[
+              const SizedBox(height: 8),
+              AppProgressBar(
+                value: progress,
+                color: item.isOver ? AppColors.expense : AppColors.primary,
+                height: 6,
+              ),
+            ],
           ],
         ),
       ),

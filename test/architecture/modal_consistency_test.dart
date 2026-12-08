@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// Semua modal di app harus sama bentuknya (keputusan user 2026-09-26):
 /// - konfirmasi / pilihan → `showAppConfirmDialog` / `showAppChoiceDialog`
-///   (lib/widgets/app_dialogs.dart, gaya dialog iOS);
+///   (lib/widgets/app_dialogs.dart, kartu dialog gaya Arthava, bukan alert iOS);
 /// - form / daftar → `showAppFormSheet`;
 /// - tanggal / bulan / tahun / periode → `showApp*Picker` (lib/widgets/app_pickers.dart).
 /// Pemanggilan dialog/sheet mentah di layar dilarang.

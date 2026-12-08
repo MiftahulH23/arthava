@@ -21,7 +21,7 @@ Thanks for helping. This guide covers how to propose a change and what a pull re
 
 ## Commit messages
 
-[Conventional Commits](https://www.conventionalcommits.org), enforced by the git hook (`git config core.hooksPath .githooks`):
+[Conventional Commits](https://www.conventionalcommits.org), enforced by the git hook (enabled by `tool/setup.sh` or `tool/setup.ps1`):
 
 ```
 feat(wallet): add transfer confirmation
@@ -33,7 +33,7 @@ Types: `feat`, `fix`, `chore`, `docs`, `refactor`, `test`, `style`, `perf`, `bui
 
 ## Code conventions
 
-[`AGENTS.md`](AGENTS.md) is the full reference. The rules reviewers check most:
+[`AGENTS.md`](AGENTS.md) is the entry point, with details in [`docs/agents/`](docs/agents/). The rules reviewers check most:
 
 - **Colors** only from `AppColors` (`lib/core/colors.dart`). No hex values in screens or widgets. `test/conventions_test.dart` fails otherwise.
 - **Text styles** from `AppTextStyles`. Don't call `GoogleFonts.*` in screens.

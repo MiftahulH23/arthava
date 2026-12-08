@@ -79,7 +79,7 @@ void main() {
     expect(find.byIcon(PhosphorIconsFill.signOut), findsOneWidget);
   });
 
-  testWidgets('Tentang Aplikasi menampilkan snackbar versi', (tester) async {
+  testWidgets('Tentang Aplikasi menampilkan notifikasi versi', (tester) async {
     await pumpApp(tester, const SettingsScreen());
 
     await tester.tap(find.text('Tentang Aplikasi'));

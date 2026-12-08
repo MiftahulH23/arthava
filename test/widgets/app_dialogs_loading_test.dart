@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:arthava/widgets/app_dialogs.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -22,11 +21,11 @@ void main() {
     final gate = Completer<int>();
     final result = runWithAppLoading(ctx, () => gate.future, message: 'Membaca struk...');
     await tester.pump();
-    expect(find.byType(CupertinoActivityIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('Membaca struk...'), findsOneWidget);
     gate.complete(7);
     await tester.pumpAndSettle();
-    expect(find.byType(CupertinoActivityIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
     expect(await result, 7);
   });
 
@@ -35,7 +34,7 @@ void main() {
     final value = await runWithAppLoading(ctx, () async => 'cepat');
     await tester.pumpAndSettle();
     expect(value, 'cepat');
-    expect(find.byType(CupertinoActivityIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('tugas melempar: HUD tertutup dan error diteruskan', (tester) async {
@@ -48,7 +47,7 @@ void main() {
     }
     await tester.pumpAndSettle();
     expect(caught, isA<StateError>());
-    expect(find.byType(CupertinoActivityIndicator), findsNothing);
+    expect(find.byType(CircularProgressIndicator), findsNothing);
   });
 
   testWidgets('tombol kembali tidak menutup HUD', (tester) async {
@@ -58,7 +57,7 @@ void main() {
     await tester.pump();
     await tester.binding.handlePopRoute();
     await tester.pump();
-    expect(find.byType(CupertinoActivityIndicator), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
     gate.complete();
     await tester.pumpAndSettle();
   });

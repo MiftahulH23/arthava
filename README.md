@@ -84,7 +84,7 @@ cd arthava
 flutter pub get
 
 # Enforce Conventional Commits on your commits (one time per clone)
-git config core.hooksPath .githooks
+sh tool/setup.sh   # Windows: tool\setup.ps1
 ```
 
 ### 3. Create your Supabase backend

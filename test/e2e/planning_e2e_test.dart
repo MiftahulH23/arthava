@@ -3,8 +3,8 @@ library;
 
 // E2E backend B5 (Anggaran, Target, Tabungan, Tagihan Rutin) terhadap Supabase
 // sungguhan, lewat provider ASLI app. Data sementara bernama "E2E …" (dompet,
-// kategori, tabungan, target, jadwal) dihapus lagi di akhir. Anggaran memakai
-// tahun 2099 supaya "Salin Bulan Lalu" tidak menyentuh anggaran asli akun.
+// kategori, pos, tabungan, target, jadwal) dihapus lagi di akhir. Periode
+// anggaran memakai tahun 2099 supaya tidak bertabrakan dengan periode asli akun.
 //
 //   E2E_EMAIL=... E2E_PASSWORD=... flutter test test/e2e/planning_e2e_test.dart
 //
@@ -12,9 +12,12 @@ library;
 import '../../tool/e2e/e2e_env.dart';
 import 'dart:io';
 
+import 'package:arthava/core/money_rejection.dart';
+import 'package:arthava/models/budget_model.dart';
+import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/models/saving_model.dart';
 import 'package:arthava/models/target_model.dart';
-import 'package:arthava/providers/budget_provider.dart';
+import 'package:arthava/providers/pos_budget_provider.dart';
 import 'package:arthava/providers/recurring_provider.dart';
 import 'package:arthava/providers/savings_provider.dart';
 import 'package:arthava/providers/target_provider.dart';
@@ -117,7 +120,6 @@ class _Temp {
       await db.from('wallets').delete().eq('id', id);
     }
     for (final id in categories) {
-      await db.from('budgets').delete().eq('category_id', id);
       await db.from('transactions').delete().eq('category_id', id);
       await db.from('categories').delete().eq('id', id);
     }
@@ -154,74 +156,117 @@ void main() {
     container = ProviderContainer();
   });
 
-  test('anggaran: buat, ubah, hapus, salin bulan lalu, total terpakai, detail', () async {
+  test('anggaran periode: buat, tabrakan, terpakai per pos, batas, salin, kelola pos, hapus', () async {
     _failures.clear();
     final t = _Temp();
     await t.snapshotCategories();
-    container.listen(budgetProvider, (_, _) {});
+    container.listen(posBudgetProvider, (_, _) {});
     await settle();
-    final budget = container.read(budgetProvider.notifier);
+    final budget = container.read(posBudgetProvider.notifier);
+    Future<Object?> rejected(Future<void> Function() run) async {
+      try {
+        await run();
+      } on MoneyRejection catch (e) {
+        return e.message;
+      }
+      return null;
+    }
+
     try {
       final walletId = await t.wallet('E2E Anggaran', 1000000);
       final catId = await t.category('E2E Makan');
-      await budget.fetchCategories();
+      final spend = await budget.addPos('E2E Belanja', PosKind.spend);
+      final save = await budget.addPos('E2E Nabung', PosKind.save);
 
-      budget.setMonth(DateTime(2099, 1));
-      await budget.addBudget(categoryId: catId, month: 1, year: 2099, amount: 500000);
-      final rows = await db.from('budgets').select().eq('category_id', catId);
-      check('A1 buat anggaran Jan 2099 = 500.000',
-          rows.length == 1 && (rows.single['amount'] as num) == 500000 && rows.single['month'] == 1, rows);
+      final janId = await budget.savePeriod(start: DateTime(2099, 1, 1), end: DateTime(2099, 1, 31), items: [
+        BudgetModel(id: 0, periodId: 0, posId: spend.id, amount: 500000),
+        BudgetModel(id: 0, periodId: 0, posId: spend.id, categoryId: catId, amount: 200000),
+        BudgetModel(id: 0, periodId: 0, posId: save.id, amount: 300000),
+      ]);
+      final rows = await db.from('budgets').select().eq('period_id', janId);
+      check('A1 periode Jan 2099 dengan 3 anggaran', rows.length == 3, rows);
+      check('A1 periode baru jadi terpilih', container.read(posBudgetProvider).selected?.id == janId);
+      final orders = container.read(posBudgetProvider).pos.map((p) => p.sortOrder).toList();
+      check('A1 pos urut naik menurut sort_order', orders.isNotEmpty && List.generate(orders.length - 1, (i) => orders[i] <= orders[i + 1]).every((ok) => ok), orders);
 
-      Object? dup;
+      final clash = await rejected(() => budget.savePeriod(start: DateTime(2099, 1, 20), end: DateTime(2099, 2, 10), items: const []));
+      check('A2 periode bertabrakan ditolak', clash == 'Periode bertabrakan dengan 1 Jan 2099 – 31 Jan 2099.', clash);
+
+      await db.rpc('save_transaction', params: {
+        'p_id': null, 'p_category_id': catId, 'p_wallet_id': walletId,
+        'p_amount': 120000, 'p_date': '2099-01-15', 'p_note': 'E2E makan', 'p_pos_id': spend.id,
+      });
+      await db.rpc('save_transaction', params: {
+        'p_id': null, 'p_category_id': catId, 'p_wallet_id': walletId,
+        'p_amount': 10000, 'p_date': '2099-01-20', 'p_note': 'E2E tanpa pos',
+      });
+      await db.rpc('save_transaction', params: {
+        'p_id': null, 'p_category_id': catId, 'p_wallet_id': walletId,
+        'p_amount': 30000, 'p_date': '2099-02-01', 'p_note': 'E2E di luar periode', 'p_pos_id': spend.id,
+      });
+      await budget.fetchAll(selectId: janId);
+      final data = container.read(posBudgetProvider).data!;
+      final item = data.summary.items.firstWhere((i) => i.pos.id == spend.id);
+      check('A3 terpakai pos = 120.000, sisa 380.000 (Feb tidak ikut)', item.used == 120000 && item.left == 380000, (item.used, item.left));
+      check('A3 belum diberi pos = 10.000', data.summary.unassigned == 10000, data.summary.unassigned);
+      check('A3 batas kategori 120.000 / 200.000',
+          item.categories.any((c) => c.categoryId == catId && c.spent == 120000 && c.limit == 200000), item.categories.map((c) => (c.categoryId, c.spent, c.limit)).toList());
+
+      final unassigned = await db.from('transactions').select('id').eq('wallet_id', walletId).eq('note', 'E2E tanpa pos').single();
+      final before = await balance(walletId);
+      await budget.assignPos(unassigned['id'] as int, spend.id);
+      final after = container.read(posBudgetProvider).data!;
+      check('A3b beri pos: belum diberi pos jadi 0, pos jadi 130.000',
+          after.summary.unassigned == 0 && after.summary.items.firstWhere((i) => i.pos.id == spend.id).used == 130000,
+          (after.summary.unassigned, after.summary.items.map((i) => i.used).toList()));
+      check('A3b beri pos tidak mengubah saldo dompet', await balance(walletId) == before, (before, await balance(walletId)));
+      Object? wrongKind;
       try {
-        await budget.addBudget(categoryId: catId, month: 1, year: 2099, amount: 1);
-      } catch (e) {
-        dup = e;
+        await budget.assignPos(unassigned['id'] as int, save.id);
+      } on MoneyRejection catch (e) {
+        wrongKind = e.message;
       }
-      check('A2 anggaran kembar ditolak "Anggaran kategori ini sudah ada!"', dup == 'Anggaran kategori ini sudah ada!', dup);
+      check('A3b pos Menabung ditolak untuk pengeluaran', wrongKind == 'Pos ini tidak bisa dipakai di sini.', wrongKind);
 
-      await db.rpc('save_transaction', params: {
-        'p_id': null, 'p_category_id': catId, 'p_wallet_id': walletId,
-        'p_amount': 120000, 'p_date': '2099-01-15', 'p_note': 'E2E makan',
-      });
-      await db.rpc('save_transaction', params: {
-        'p_id': null, 'p_category_id': catId, 'p_wallet_id': walletId,
-        'p_amount': 30000, 'p_date': '2099-02-01', 'p_note': 'E2E bulan lain',
-      });
-      await budget.fetchBudgets();
-      final s = container.read(budgetProvider);
-      check('A3 terpakai kategori Jan 2099 = 120.000 (transaksi Feb tidak ikut)', s.spendingMap[catId] == 120000, s.spendingMap[catId]);
-      check('A3 total terpakai & total anggaran', s.totalSpent == 120000 && s.totalBudget == 500000, (s.totalSpent, s.totalBudget));
+      await budget.setBudget(posId: spend.id, categoryId: catId, amount: 250000);
+      final lim = await db.from('budgets').select('amount').eq('period_id', janId).eq('category_id', catId).single();
+      check('A4 ubah batas kategori jadi 250.000', (lim['amount'] as num) == 250000, lim);
 
-      final budgetId = rows.single['id'] as int;
-      await budget.updateBudgetAmount(budgetId, 750000);
-      final upd = await db.from('budgets').select('amount').eq('id', budgetId).single();
-      check('A4 ubah limit jadi 750.000', (upd['amount'] as num) == 750000, upd);
-      check('A4 state ikut berubah', container.read(budgetProvider).budgets.firstWhere((b) => b.id == budgetId).amount == 750000);
+      final forDate = await loadPeriodDataFor(db, DateTime(2099, 1, 10));
+      check('A5 periode untuk tanggal 10 Jan 2099 ditemukan', forDate?.period.id == janId, forDate?.period.id);
+      check('A5 tanggal di luar periode → null', await loadPeriodDataFor(db, DateTime(2099, 3, 10)) == null);
 
-      final detailKey = (categoryId: catId, month: 1, year: 2099);
-      final detail = await container.read(budgetDetailProvider(detailKey).future);
-      check('A5 detail anggaran: 1 transaksi, total 120.000, nama dompet',
-          detail.transactions.length == 1 && detail.totalSpent == 120000 && detail.walletNames[walletId] == 'E2E Anggaran',
-          (detail.transactions.length, detail.totalSpent));
+      final (fs, fe) = nextPeriodRange(container.read(posBudgetProvider).periods.where((p) => p.start.year == 2099).toList(), DateTime(2099, 1, 5));
+      check('A6 saran periode berikut 1 Feb – 28 Feb 2099', fs == DateTime(2099, 2, 1) && fe == DateTime(2099, 2, 28), (fs, fe));
+      final prev = budget.previousOf(fs);
+      final copied = await budget.budgetsOf(prev!.id);
+      final febId = await budget.savePeriod(start: fs, end: fe, items: copied);
+      final feb = await db.from('budgets').select().eq('period_id', febId);
+      check('A6 salin periode lalu: Feb dapat 3 anggaran', feb.length == 3, feb);
 
-      budget.setMonth(DateTime(2099, 2));
-      await settle();
-      final copied = await budget.copyFromLastMonth();
-      final feb = await db.from('budgets').select().eq('category_id', catId).eq('month', 2).eq('year', 2099);
-      check('A6 salin bulan lalu: Feb 2099 dapat anggaran 750.000',
-          copied && feb.length == 1 && (feb.single['amount'] as num) == 750000, (copied, feb));
+      final dupName = await rejected(() => budget.renamePos(save.id, 'E2E Belanja'));
+      check('A7 nama pos kembar ditolak', dupName == 'Pos dengan nama ini sudah ada.', dupName);
 
-      budget.setMonth(DateTime(2099, 6));
-      await settle();
-      final none = await budget.copyFromLastMonth();
-      check('A7 salin tanpa data bulan lalu → false', none == false);
+      await budget.select(prev);
+      await budget.setBudget(posId: save.id);
+      final saveLeft = await db.from('budgets').select('id').eq('period_id', janId).eq('pos_id', save.id);
+      check('A8 kosongkan target pos menabung', saveLeft.isEmpty, saveLeft);
 
-      await budget.deleteBudget(budgetId);
-      final left = await db.from('budgets').select('id').eq('id', budgetId);
-      check('A8 hapus anggaran', left.isEmpty, left);
+      await budget.deletePos(spend.id);
+      final trxPos = await db.from('transactions').select('pos_id').eq('wallet_id', walletId);
+      final spendBudgets = await db.from('budgets').select('id').eq('pos_id', spend.id);
+      check('A9 hapus pos: transaksi jadi tanpa pos, anggarannya ikut terhapus',
+          trxPos.every((r) => r['pos_id'] == null) && spendBudgets.isEmpty, (trxPos, spendBudgets));
+
+      await budget.deletePeriod(febId);
+      await budget.deletePeriod(janId);
+      final periodsLeft = await db.from('budget_periods').select('id').inFilter('id', [janId, febId]);
+      final budgetsLeft = await db.from('budgets').select('id').inFilter('period_id', [janId, febId]);
+      check('A10 hapus periode beserta anggarannya', periodsLeft.isEmpty && budgetsLeft.isEmpty, (periodsLeft, budgetsLeft));
     } finally {
+      await db.from('budget_periods').delete().eq('user_id', userId).gte('start_date', '2099-01-01');
       await t.cleanup();
+      await db.from('pos').delete().eq('user_id', userId).like('name', 'E2E %');
       report('anggaran');
     }
     expect(_failures, isEmpty);

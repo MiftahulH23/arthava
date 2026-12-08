@@ -39,7 +39,7 @@ void main() {
     await tester.tap(find.byTooltip('Tambah'));
     await tester.pumpAndSettle();
     expect(find.text('Catat Utang / Piutang'), findsOneWidget);
-    expect(find.text('Batal'), findsOneWidget);
+    expect(find.bySemanticsLabel('Batal'), findsOneWidget);
     expect(find.text('Tanggal Pinjam'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField).at(0), '2000000');

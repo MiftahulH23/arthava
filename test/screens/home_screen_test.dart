@@ -2,10 +2,15 @@ import 'package:arthava/models/recurring_transaction_model.dart';
 import 'package:arthava/models/wallet_model.dart';
 import 'package:arthava/providers/home_provider.dart';
 import 'package:arthava/providers/home_summary.dart';
+import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/screens/home/home_screen.dart';
+import 'package:arthava/screens/input_transaction/input_transaction_screen.dart';
+import 'package:arthava/screens/transaction_history/transactions_tab_screen.dart';
+import 'package:arthava/services/pos_budget.dart';
 import 'package:arthava/widgets/app_list_row.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:phosphor_flutter/phosphor_flutter.dart';
 
 import '../helpers/pump_app.dart';
 
@@ -61,7 +66,7 @@ void main() {
   testWidgets('ringkasan kosong menampilkan empty state tiap kartu', (tester) async {
     await pumpHome(tester, HomeState(isLoading: false, wallets: [wallet(1, 'BCA', 100)]));
     expect(find.text('RINGKASAN'), findsOneWidget);
-    expect(find.text('Belum ada anggaran'), findsOneWidget);
+    expect(find.text('Belum ada periode'), findsOneWidget);
     expect(find.text('Belum ada target'), findsOneWidget);
     expect(find.text('Tidak ada tagihan'), findsOneWidget);
     expect(find.text('Bebas utang'), findsOneWidget);
@@ -95,12 +100,32 @@ void main() {
       HomeState(
         isLoading: false,
         wallets: [wallet(1, 'BCA', 100)],
-        summary: const HomeSummary(budget: BudgetSummary(totalSpent: 3480000, totalBudget: 5000000)),
+        summary: const HomeSummary(budget: PeriodSummary(spendBudget: 5000000, spent: 3480000, unassigned: 0, items: [])),
       ),
     );
-    expect(find.text('Rp 3,5 jt'), findsOneWidget);
-    expect(find.text('dari Rp 5 jt bulan ini'), findsOneWidget);
+    expect(find.text('Rp 1,5 jt'), findsOneWidget);
+    expect(find.text('sisa dari Rp 5 jt'), findsOneWidget);
   });
+
+  testWidgets('kartu Anggaran: lewat ditulis dengan kata, jumlah pos lewat', (tester) async {
+    const over = PosSummary(
+      pos: PosModel(id: 1, name: 'Kebutuhan', kind: PosKind.spend),
+      budget: 1000000,
+      used: 1200000,
+      categories: [],
+    );
+    await pumpHome(
+      tester,
+      HomeState(
+        isLoading: false,
+        wallets: [wallet(1, 'BCA', 100)],
+        summary: const HomeSummary(budget: PeriodSummary(spendBudget: 1000000, spent: 1200000, unassigned: 0, items: [over])),
+      ),
+    );
+    expect(find.text('Lewat Rp 200 rb'), findsOneWidget);
+    expect(find.text('1 pos lewat'), findsOneWidget);
+  });
+
 
   testWidgets('layout web: menampilkan grup Semua Fitur langsung, tanpa grid Menu & Fitur', (tester) async {
     await pumpApp(
@@ -187,5 +212,20 @@ void main() {
     );
     expect(find.text('Tagihan Bayar Kos belum terbayar'), findsOneWidget);
     expect(find.text('Saldo dompet BCA tidak cukup! Bisa dipakai: Rp 5.000'), findsOneWidget);
+  });
+
+  testWidgets('tombol + dari Beranda membuka form Pengeluaran', (tester) async {
+    await pumpHome(tester, const HomeState(isLoading: false));
+    await tester.tap(find.byIcon(Icons.add));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<InputTransactionScreen>(find.byType(InputTransactionScreen)).initialIsExpense, isTrue);
+  });
+
+  testWidgets('tab Transaksi dibuka di Pengeluaran', (tester) async {
+    await pumpHome(tester, const HomeState(isLoading: false));
+    await tester.tap(find.byIcon(PhosphorIconsRegular.receipt));
+    await tester.pump();
+    expect(tester.widget<TransactionsTabScreen>(find.byType(TransactionsTabScreen)).initialIsExpense, isTrue);
   });
 }

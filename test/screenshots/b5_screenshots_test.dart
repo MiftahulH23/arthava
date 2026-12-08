@@ -1,16 +1,15 @@
 @Tags(['screenshot'])
 library;
 
-import 'package:arthava/models/budget_model.dart';
-import 'package:arthava/models/category_model.dart';
 import 'package:arthava/models/recurring_transaction_model.dart';
 import 'package:arthava/models/saving_model.dart';
 import 'package:arthava/models/target_model.dart';
-import 'package:arthava/providers/budget_provider.dart';
+import 'package:arthava/providers/pos_budget_provider.dart';
 import 'package:arthava/providers/recurring_provider.dart';
 import 'package:arthava/providers/savings_provider.dart';
 import 'package:arthava/providers/target_provider.dart';
-import 'package:arthava/screens/budget/budget_detail_screen.dart';
+import 'package:arthava/screens/budget/pos_detail_screen.dart';
+import 'package:arthava/screens/budget/unassigned_screen.dart';
 import 'package:arthava/screens/budget/budget_screen.dart';
 import 'package:arthava/screens/recurring/recurring_screen.dart';
 import 'package:arthava/screens/savings/saving_detail_screen.dart';
@@ -20,12 +19,8 @@ import 'package:arthava/widgets/app_buttons.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import '../helpers/fake_pos_budget.dart';
 import 'screenshot_harness.dart';
-
-class _Budget extends BudgetNotifier {
-  @override
-  BudgetState build() => _budgetState;
-}
 
 class _Target extends TargetNotifier {
   @override
@@ -42,22 +37,7 @@ class _Recurring extends RecurringNotifier {
   RecurringState build() => _recurringState;
 }
 
-CategoryModel _cat(int id, String name) => CategoryModel(id: id, name: name, isExpense: true, iconName: 'tag');
 
-final _cats = [_cat(1, 'Makan'), _cat(2, 'Transportasi'), _cat(3, 'Belanja'), _cat(4, 'Hiburan')];
-
-BudgetModel _b(int id, int cat, double amount) =>
-    BudgetModel(id: id, categoryId: cat, amount: amount, month: 9, year: 2026, category: _cats[cat - 1]);
-
-final _budgetState = BudgetState(
-  isLoading: false,
-  selectedMonth: DateTime(2026, 9),
-  budgets: [_b(10, 1, 1500000), _b(11, 2, 800000), _b(12, 3, 1500000), _b(13, 4, 1200000)],
-  spendingMap: const {1: 1230000, 2: 560000, 3: 1690000, 4: 0},
-  allCategories: _cats,
-  totalBudget: 5000000,
-  totalSpent: 3480000,
-);
 
 final _targetState = TargetState(
   isLoading: false,
@@ -139,7 +119,8 @@ final _recurringState = RecurringState(
 
 void main() {
   final skip = !screenshotFontsAvailable;
-  final budget = budgetProvider.overrideWith(_Budget.new);
+  final budget = posBudgetProvider.overrideWith(
+      () => FakePosBudget(PosBudgetState(periods: [kPeriod, kPrevPeriod], data: samplePeriodData(), isLoading: false)));
 
   testWidgets('01 anggaran', (tester) async {
     await loadRealFonts(tester);
@@ -148,38 +129,29 @@ void main() {
     await saveScreenshot(tester, 'b5_01_budget');
   }, skip: skip);
 
-  testWidgets('02 sheet buat anggaran', (tester) async {
+  testWidgets('02 sheet periode baru', (tester) async {
     await loadRealFonts(tester);
-    await pumpScreen(tester, const BudgetScreen(), overrides: [budget]);
+    await pumpScreen(tester, const BudgetScreen(), overrides: [budget], size: const Size(390, 1000));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Tambah'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Periode Baru'));
     await tester.pumpAndSettle();
     await saveScreenshot(tester, 'b5_02_budget_sheet');
   }, skip: skip);
 
-  testWidgets('03 detail anggaran', (tester) async {
+  testWidgets('03 detail pos', (tester) async {
     await loadRealFonts(tester);
-    await pumpScreen(
-      tester,
-      BudgetDetailScreen(budget: _budgetState.budgets.first),
-      overrides: [
-        budget,
-        budgetDetailProvider((categoryId: 1, month: 9, year: 2026)).overrideWith(
-          (ref) async => const BudgetDetailData(
-            totalSpent: 1230000,
-            walletNames: {1: 'BCA', 2: 'GoPay'},
-            walletColors: {1: Color(0xFF1E3A8A), 2: Color(0xFFE65100)},
-            transactions: [
-              {'id': 1, 'amount': 45000, 'note': 'Nasi Padang', 'date': '2026-09-24', 'category_id': 1, 'wallet_id': 1},
-              {'id': 2, 'amount': 28000, 'note': 'Kopi susu', 'date': '2026-09-23', 'category_id': 1, 'wallet_id': 2},
-              {'id': 3, 'amount': 120000, 'note': '', 'date': '2026-09-22', 'category_id': 1, 'wallet_id': null},
-            ],
-          ),
-        ),
-      ],
-    );
+    await pumpScreen(tester, const PosDetailScreen(posId: 1), overrides: [budget]);
     await tester.pumpAndSettle();
     await saveScreenshot(tester, 'b5_03_budget_detail');
+  }, skip: skip);
+
+  testWidgets('03b belum diberi pos', (tester) async {
+    await loadRealFonts(tester);
+    await pumpScreen(tester, const UnassignedScreen(), overrides: [budget]);
+    await tester.pumpAndSettle();
+    await saveScreenshot(tester, 'b5_03b_unassigned');
   }, skip: skip);
 
   testWidgets('04 target keuangan', (tester) async {

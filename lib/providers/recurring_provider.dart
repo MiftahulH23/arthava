@@ -121,7 +121,9 @@ class RecurringNotifier extends AutoDisposeNotifier<RecurringState> {
   }
 
   Future<void> addRecurring(Map<String, dynamic> data) async {
-    await _supabase.from('recurring_transactions').insert(data);
+    await _supabase
+        .from('recurring_transactions')
+        .insert({...data, 'user_id': _supabase.auth.currentUser!.id});
     await fetchData();
   }
 

@@ -1,32 +1,21 @@
-import 'package:arthava/models/category_model.dart';
-
+/// Satu baris anggaran dalam periode: anggaran pos (tanpa kategori) atau batas
+/// kategori di dalam pos.
 class BudgetModel {
+  const BudgetModel({required this.id, required this.periodId, this.posId, this.categoryId, required this.amount});
+
   final int id;
-  final int categoryId;
+  final int periodId;
+  final int? posId;
+  final int? categoryId;
   final double amount;
-  final int month;
-  final int year;
-  final CategoryModel? category;
 
-  BudgetModel({
-    required this.id,
-    required this.categoryId,
-    required this.amount,
-    required this.month,
-    required this.year,
-    this.category,
-  });
+  factory BudgetModel.fromJson(Map<String, dynamic> json) => BudgetModel(
+        id: json['id'] as int,
+        periodId: json['period_id'] as int,
+        posId: json['pos_id'] as int?,
+        categoryId: json['category_id'] as int?,
+        amount: (json['amount'] as num).toDouble(),
+      );
 
-  factory BudgetModel.fromJson(Map<String, dynamic> json) {
-    return BudgetModel(
-      id: json['id'],
-      categoryId: json['category_id'],
-      amount: (json['amount'] as num).toDouble(),
-      month: json['month'] ?? DateTime.now().month, // Default jaga-jaga
-      year: json['year'] ?? DateTime.now().year, // Default jaga-jaga
-      category: json['categories'] != null
-          ? CategoryModel.fromJson(json['categories'])
-          : null,
-    );
-  }
+  Map<String, dynamic> toItem() => {'pos_id': posId, 'category_id': categoryId, 'amount': amount};
 }

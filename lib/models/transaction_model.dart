@@ -9,6 +9,7 @@ class TransactionModel {
   final String? note;
   final CategoryModel? category;
   final int? walletId; // [NEW] Ini yang bikin error kemaren, sekarang udah aman!
+  final int? posId;
 
   TransactionModel({
     required this.id,
@@ -19,6 +20,7 @@ class TransactionModel {
     this.note,
     this.category,
     this.walletId, // [NEW]
+    this.posId,
   });
 
   factory TransactionModel.fromJson(Map<String, dynamic> json) {
@@ -33,6 +35,7 @@ class TransactionModel {
           ? CategoryModel.fromJson(json['categories'])
           : null,
       walletId: json['wallet_id'], // [NEW] Supaya narik data dompet dari database
+      posId: json['pos_id'] as int?,
     );
   }
 }

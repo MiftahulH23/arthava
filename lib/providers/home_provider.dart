@@ -8,6 +8,7 @@ import 'package:arthava/models/recurring_transaction_model.dart';
 import 'package:arthava/models/target_model.dart';
 import 'package:arthava/models/wallet_model.dart';
 import 'package:arthava/providers/home_summary.dart';
+import 'package:arthava/providers/pos_budget_provider.dart';
 
 /// State untuk tab "Home" HomeScreen: profil singkat, ringkasan saldo
 /// bulan berjalan, total tabungan/investasi, dan daftar dompet. Tidak
@@ -199,23 +200,9 @@ class HomeNotifier extends AutoDisposeNotifier<HomeState> {
   Future<void> fetchSummary() async {
     try {
       final userId = _supabase.auth.currentUser!.id;
-      final now = DateTime.now();
-      final startMonth = DateFormat('yyyy-MM-01').format(now);
-      final nextMonth = DateFormat('yyyy-MM-01').format(DateTime(now.year, now.month + 1, 1));
 
       final results = await Future.wait<dynamic>([
-        _supabase
-            .from('budgets')
-            .select('category_id, amount')
-            .eq('user_id', userId)
-            .eq('month', now.month)
-            .eq('year', now.year),
-        _supabase
-            .from('transactions')
-            .select('amount, category_id, note, categories(is_expense)')
-            .eq('user_id', userId)
-            .gte('date', startMonth)
-            .lt('date', nextMonth),
+        loadPeriodDataFor(_supabase, DateTime.now()),
         _supabase.from('targets').select().eq('user_id', userId),
         _supabase
             .from('recurring_transactions')
@@ -230,20 +217,17 @@ class HomeNotifier extends AutoDisposeNotifier<HomeState> {
             .eq('status', 'active'),
       ]);
 
-      final recurring = (results[3] as List).map((e) => RecurringTransactionModel.fromJson(e)).toList();
+      final recurring = (results[2] as List).map((e) => RecurringTransactionModel.fromJson(e)).toList();
       state = state.copyWith(
         summary: HomeSummary(
-          budget: summarizeBudgets(
-            budgets: List<Map<String, dynamic>>.from(results[0] as List),
-            monthTransactions: List<Map<String, dynamic>>.from(results[1] as List),
-          ),
+          budget: (results[0] as PeriodData?)?.summary,
           target: pickTarget(
-            (results[2] as List).map((e) => TargetModel.fromJson(e)).toList(),
+            (results[1] as List).map((e) => TargetModel.fromJson(e)).toList(),
           ),
           nextBill: pickNextBill(recurring),
           blockedBills: pickBlockedBills(recurring),
           debt: pickDebt(
-            (results[4] as List).map((e) => DebtModel.fromJson(e)).toList(),
+            (results[3] as List).map((e) => DebtModel.fromJson(e)).toList(),
           ),
         ),
       );

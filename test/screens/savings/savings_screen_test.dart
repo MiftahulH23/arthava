@@ -24,6 +24,7 @@ class _FakeSavingsNotifier extends SavingsNotifier {
     required int walletId,
     String? location,
     String? notes,
+    int? posId,
   }) async {
     calls.add('process:$isDeposit:$savingName:$amount:$walletId:$location:$notes');
     if (delay > Duration.zero) await Future<void>.delayed(delay);

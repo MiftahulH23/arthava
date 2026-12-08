@@ -23,6 +23,7 @@ class _FakeSavingsNotifier extends SavingsNotifier {
     required bool isDeposit,
     required String location,
     required String notes,
+    int? posId,
   }) async {
     editCalls++;
     if (rejectWith != null) throw MoneyRejection(rejectWith!);

@@ -1,11 +1,12 @@
 import 'package:arthava/core/money_rejection.dart';
 import 'package:arthava/models/category_model.dart';
+import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/models/transaction_model.dart';
+import 'package:arthava/providers/pos_provider.dart';
 import 'package:arthava/providers/transaction_history_provider.dart';
 import 'package:arthava/screens/transaction_history/transaction_history_screen.dart';
 import 'package:arthava/screens/transaction_history/transactions_tab_screen.dart';
 import 'package:arthava/widgets/app_swipe_actions.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -45,6 +46,7 @@ TransactionModel _trx(
   String? note,
   double amount = 45000,
   int? walletId = 1,
+  int? posId,
 }) =>
     TransactionModel(
       id: id,
@@ -54,6 +56,7 @@ TransactionModel _trx(
       date: date,
       note: note,
       walletId: walletId,
+      posId: posId,
       category: CategoryModel(id: 1, name: category, isExpense: true, iconName: 'tag'),
     );
 
@@ -66,6 +69,11 @@ TransactionHistoryState _state(List<TransactionModel> trxs, {bool isLoading = fa
       walletNames: const {1: 'BCA'},
       walletColors: const {1: Color(0xFF4A6CF7)},
     );
+
+class _FakePos extends PosNotifier {
+  @override
+  PosState build() => const PosState(items: [PosModel(id: 10, name: 'Kebutuhan', kind: PosKind.spend)]);
+}
 
 Future<void> _pump(WidgetTester tester, Widget child, TransactionHistoryState seed) async {
   _createdFakes.clear();
@@ -148,7 +156,7 @@ void main() {
     await tester.tap(find.text('Hapus'));
     await tester.pumpAndSettle();
     expect(find.text('Hapus Transaksi?'), findsOneWidget);
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
     await tester.pumpAndSettle();
     expect(_createdFakes.single.deleted.map((t) => t.id), [7]);
     await tester.pump(const Duration(seconds: 4)); // tunggu timer toast AppNotification (3 detik)
@@ -210,7 +218,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Hapus'));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(CupertinoDialogAction, 'Hapus'));
+    await tester.tap(find.widgetWithText(TextButton, 'Hapus'));
     await tester.pumpAndSettle();
     expect(find.text('Saldo dompet BCA tidak cukup! Bisa dipakai: Rp 5.000'), findsOneWidget);
     expect(find.text('Gagal menghapus transaksi.'), findsNothing);
@@ -247,5 +255,22 @@ void main() {
     expect(tester.getTopLeft(find.text('Total Real')).dx, lessThan(total.dx - 60));
     await gesture.up();
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('baris riwayat menampilkan nama pos di depan catatan', (tester) async {
+    _createdFakes.clear();
+    await pumpApp(
+      tester,
+      const TransactionHistoryScreen(isExpense: true),
+      overrides: [
+        transactionHistoryProvider.overrideWith(() => FakeTransactionHistoryNotifier(
+              _state([_trx(1, DateTime(2026, 9, 24), note: 'Nasi', posId: 10), _trx(2, DateTime(2026, 9, 24), note: 'Kopi')]),
+            )),
+        posProvider.overrideWith(_FakePos.new),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Kebutuhan · Nasi'), findsOneWidget);
+    expect(find.text('Kopi'), findsOneWidget);
   });
 }

@@ -40,13 +40,13 @@ void main() {
 
     await tester.tap(find.text('Kategori'));
     await tester.pumpAndSettle();
-    // Sheet bawah bergaya G17: header "Batal" + judul baris.
-    expect(find.text('Batal'), findsOneWidget);
+    // Sheet bawah: judul baris + tombol tutup berlabel "Batal".
+    expect(find.bySemanticsLabel('Batal'), findsOneWidget);
     await tester.tap(find.text('Belanja').last);
     await tester.pumpAndSettle();
 
     expect(picked, 2);
-    expect(find.text('Batal'), findsNothing);
+    expect(find.bySemanticsLabel('Batal'), findsNothing);
   });
 
   testWidgets('AppSelectRow: Batal tidak mengubah pilihan', (tester) async {
@@ -64,7 +64,7 @@ void main() {
     );
     await tester.tap(find.text('Kategori'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Batal'));
+    await tester.tap(find.bySemanticsLabel('Batal'));
     await tester.pumpAndSettle();
     expect(calls, 0);
   });
@@ -84,7 +84,7 @@ void main() {
     );
     await tester.tap(find.text('Dompet'));
     await tester.pumpAndSettle();
-    expect(find.text('Batal'), findsNothing);
+    expect(find.bySemanticsLabel('Batal'), findsNothing);
   });
 
   testWidgets('AppSelectRow dengan lebih dari 8 opsi menampilkan kolom cari', (tester) async {
