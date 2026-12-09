@@ -142,27 +142,4 @@ void main() {
     expect(_group(res, 'Belum diberi pos')['total'], data.summary.unassigned.round());
   });
 
-  group('fetchPaged (batas max_rows Supabase 1000/permintaan)', () {
-    Future<List<Map<String, dynamic>>> Function(int, int) source(int available, List<(int, int)> calls) =>
-        (from, to) async {
-          calls.add((from, to));
-          final end = (to + 1).clamp(0, available);
-          final capped = end - from > 1000 ? from + 1000 : end; // server memotong di 1000
-          return [for (var i = from; i < capped; i++) {'i': i}];
-        };
-
-    test('mengambil semua halaman sampai halaman pendek', () async {
-      final calls = <(int, int)>[];
-      final rows = await fetchPaged(source(2500, calls), limit: 5000);
-      expect(rows.length, 2500);
-      expect(calls, [(0, 999), (1000, 1999), (2000, 2999)]);
-    });
-
-    test('berhenti di limit', () async {
-      final calls = <(int, int)>[];
-      final rows = await fetchPaged(source(9000, calls), limit: 5000);
-      expect(rows.length, 5000);
-      expect(calls.last, (4000, 4999));
-    });
-  });
 }

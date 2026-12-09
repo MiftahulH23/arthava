@@ -7,6 +7,7 @@ import 'package:arthava/services/pos_budget.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 DateTime _day(DateTime d) => DateTime(d.year, d.month, d.day);
@@ -66,13 +67,17 @@ Future<PeriodData> loadPeriodData(SupabaseClient db, BudgetPeriodModel period) a
   final results = await Future.wait<dynamic>([
     db.from('pos').select().eq('user_id', userId).order('sort_order', ascending: true).order('id', ascending: true),
     db.from('budgets').select().eq('period_id', period.id),
-    db
-        .from('transactions')
-        .select('id, amount, date, note, category_id, pos_id, categories(name, is_expense)')
-        .eq('user_id', userId)
-        .gte('date', start)
-        .lte('date', end)
-        .order('date', ascending: false),
+    fetchAllPages(
+      (from, to) => db
+          .from('transactions')
+          .select('id, amount, date, note, category_id, pos_id, categories(name, is_expense)')
+          .eq('user_id', userId)
+          .gte('date', start)
+          .lte('date', end)
+          .order('date', ascending: false)
+          .order('id', ascending: false)
+          .range(from, to),
+    ),
     db
         .from('savings')
         .select('id, name, amount, pos_id, entry_date')

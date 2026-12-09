@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:arthava/core/transaction_tags.dart';
 
@@ -136,10 +137,18 @@ class TransactionHistoryNotifier
     }
   }
 
+  /// Naik setiap fetch dimulai; hasil fetch lama (mis. Tahunan yang lambat
+  /// karena beberapa halaman) dibuang bila filter sudah diganti.
+  int _fetchGen = 0;
+
   Future<void> fetchTransactions() async {
+    final gen = ++_fetchGen;
     state = state.copyWith(isLoading: true);
     try {
       final userId = _supabase.auth.currentUser!.id;
+      // Salin filter sekarang supaya semua halaman memakai filter yang sama.
+      final categoryIds = state.selectedCategoryIds;
+      final walletIds = state.selectedWalletIds;
 
       DateTime startDate;
       DateTime endDate;
@@ -166,24 +175,27 @@ class TransactionHistoryNotifier
         endDate = DateTime(selectedDate.year, selectedDate.month + 1, 0, 23, 59, 59);
       }
 
-      var query = _supabase
-          .from('transactions')
-          .select('*, categories(*)')
-          .eq('user_id', userId)
-          .eq('categories.is_expense', isExpense)
-          .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
-          .lte('date', DateFormat('yyyy-MM-dd').format(endDate));
+      PostgrestTransformBuilder<PostgrestList> page(int from, int to) {
+        var query = _supabase
+            .from('transactions')
+            .select('*, categories(*)')
+            .eq('user_id', userId)
+            .eq('categories.is_expense', isExpense)
+            .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
+            .lte('date', DateFormat('yyyy-MM-dd').format(endDate));
 
-      if (state.selectedCategoryIds.isNotEmpty) {
-        query = query.inFilter('category_id', state.selectedCategoryIds);
-      }
-      if (state.selectedWalletIds.isNotEmpty) {
-        query = query.inFilter('wallet_id', state.selectedWalletIds);
+        if (categoryIds.isNotEmpty) {
+          query = query.inFilter('category_id', categoryIds);
+        }
+        if (walletIds.isNotEmpty) {
+          query = query.inFilter('wallet_id', walletIds);
+        }
+
+        return query.order('date', ascending: false).order('id', ascending: false).range(from, to);
       }
 
-      final response = await query
-          .order('date', ascending: false)
-          .order('id', ascending: false);
+      final response = await fetchAllPages(page);
+      if (gen != _fetchGen) return;
 
       double total = 0;
       List<TransactionModel> loaded = [];
@@ -209,6 +221,7 @@ class TransactionHistoryNotifier
         isLoading: false,
       );
     } catch (e) {
+      if (gen != _fetchGen) return;
       state = state.copyWith(isLoading: false);
     }
   }

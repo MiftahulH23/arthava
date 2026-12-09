@@ -1,6 +1,7 @@
 import 'package:arthava/models/pos_model.dart';
 import 'package:arthava/providers/pos_budget_provider.dart';
 import 'package:arthava/services/ai_aggregate.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:intl/intl.dart';
@@ -83,24 +84,6 @@ List<Tool> aiTools() => [
       ]),
     ];
 
-/// Supabase (PostgREST) memotong tiap respons di max_rows (1000) walau
-/// `.limit()` lebih besar, jadi ambil per halaman sampai halaman pendek atau [limit].
-Future<List<Map<String, dynamic>>> fetchPaged(
-  Future<List<Map<String, dynamic>>> Function(int from, int to) page, {
-  required int limit,
-  int pageSize = 1000,
-}) async {
-  final all = <Map<String, dynamic>>[];
-  while (all.length < limit) {
-    final from = all.length;
-    final to = (from + pageSize).clamp(0, limit) - 1;
-    final rows = await page(from, to);
-    all.addAll(rows);
-    if (rows.length < to - from + 1) break;
-  }
-  return all;
-}
-
 class AiRefs {
   const AiRefs({required this.wallets, required this.categories, required this.pos});
 
@@ -130,7 +113,7 @@ class SupabaseAiDataSource implements AiDataSource {
 
   @override
   Future<List<Map<String, dynamic>>> transactions(DateTime dari, DateTime sampai, {int limit = kAiMaxRows}) async {
-    return fetchPaged(
+    return fetchAllPages(
       (from, to) async => List<Map<String, dynamic>>.from(await db
           .from('transactions')
           .select('date, amount, note, categories(name, is_expense), wallets(name), pos(name)')

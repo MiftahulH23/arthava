@@ -1,6 +1,7 @@
 import 'package:arthava/models/transaction_model.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:arthava/core/transaction_tags.dart';
 
@@ -104,11 +105,15 @@ class CalendarNotifier extends AutoDisposeNotifier<CalendarState> {
       }
 
       // 2. Ambil data transaksinya
-      final res = await _supabase
-          .from('transactions')
-          .select('*, categories(*)')
-          .eq('user_id', userId)
-          .order('date', ascending: false);
+      final res = await fetchAllPages(
+        (from, to) => _supabase
+            .from('transactions')
+            .select('*, categories(*)')
+            .eq('user_id', userId)
+            .order('date', ascending: false)
+            .order('id', ascending: false)
+            .range(from, to),
+      );
 
       Map<DateTime, List<TransactionModel>> tempGroups = {};
 

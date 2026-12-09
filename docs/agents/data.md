@@ -10,6 +10,11 @@
   `uninitialized provider`). Defer the first fetch with `Future.microtask`.
 - Refresh with `ref.invalidate(...)`, never by changing a `ValueKey`.
 - Keep parallel fetches parallel (`Future.wait`). Handle query errors.
+- Supabase returns at most 1000 rows per request, silently. Reads that can
+  exceed that (transactions over a range) use `fetchAllPages`
+  (`lib/services/supabase_paging.dart`), ordered by `date` then `id`, with the
+  query rebuilt inside the page closure. A fetch that can be re-triggered while
+  in flight ignores stale results (see `_fetchGen` in `stats_provider`).
 - `lib/services/`: thin API wrappers, plus data/money logic pulled out so E2E
   can call it.
 

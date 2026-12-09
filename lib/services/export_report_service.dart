@@ -1,6 +1,7 @@
 import 'package:arthava/core/transaction_tags.dart';
 import 'package:arthava/models/transaction_model.dart';
 import 'package:intl/intl.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 /// Data satu laporan PDF (argumen `PdfService.generateReport`).
@@ -71,13 +72,17 @@ Future<ExportReportData> loadExportReport(
     });
   }
 
-  final response = await db
-      .from('transactions')
-      .select('*, categories!inner(*)')
-      .eq('user_id', userId)
-      .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
-      .lte('date', DateFormat('yyyy-MM-dd').format(endDate))
-      .order('date', ascending: true);
+  final response = await fetchAllPages(
+    (from, to) => db
+        .from('transactions')
+        .select('*, categories!inner(*)')
+        .eq('user_id', userId)
+        .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
+        .lte('date', DateFormat('yyyy-MM-dd').format(endDate))
+        .order('date', ascending: true)
+        .order('id', ascending: true)
+        .range(from, to),
+  );
 
   final List<TransactionModel> validTransactions = [];
   double income = 0;

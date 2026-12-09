@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:arthava/core/transaction_tags.dart';
 import 'package:arthava/models/debt_model.dart';
@@ -128,10 +129,19 @@ class HomeNotifier extends AutoDisposeNotifier<HomeState> {
       final userId = _supabase.auth.currentUser!.id;
       final now = DateTime.now();
 
-      final allTrxResponse = await _supabase
-          .from('transactions')
-          .select('amount, date, note, categories(name, is_expense)')
-          .eq('user_id', userId);
+      // Hanya bulan berjalan yang dihitung, jadi hanya itu yang diambil.
+      final ymd = DateFormat('yyyy-MM-dd');
+      final allTrxResponse = await fetchAllPages(
+        (from, to) => _supabase
+            .from('transactions')
+            .select('amount, date, note, categories(name, is_expense)')
+            .eq('user_id', userId)
+            .gte('date', ymd.format(DateTime(now.year, now.month, 1)))
+            .lte('date', ymd.format(DateTime(now.year, now.month + 1, 0)))
+            .order('date', ascending: true)
+            .order('id', ascending: true)
+            .range(from, to),
+      );
       final savingsResponse = await _supabase
           .from('savings')
           .select('amount')
