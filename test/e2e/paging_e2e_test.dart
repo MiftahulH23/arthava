@@ -2,7 +2,7 @@
 // Dijalankan manual:
 //   E2E_EMAIL=... E2E_PASSWORD=... flutter test test/e2e/paging_e2e_test.dart \
 //     --dart-define-from-file=env.json
-// Seed 1.100 pengeluaran + 1 pemasukan di tahun 2099, cek total Statistik,
+// Seed 1.100 pengeluaran + 1 pemasukan di tahun 2097, cek total Statistik,
 // Riwayat, Export, dan Kalender, lalu hapus semua di `finally`.
 import 'dart:io';
 
@@ -66,10 +66,10 @@ void main() {
         .from('transactions')
         .select('id')
         .eq('user_id', userId)
-        .gte('date', '2099-01-01')
-        .lte('date', '2099-12-31')
+        .gte('date', '2097-01-01')
+        .lte('date', '2097-12-31')
         .limit(1);
-    expect(before, isEmpty, reason: 'akun E2E masih punya transaksi 2099 dari uji lain');
+    expect(before, isEmpty, reason: 'akun E2E masih punya transaksi 2097 dari uji lain');
 
     final cats = <int>[];
     Future<int> cat(String name, bool isExpense) async {
@@ -86,7 +86,7 @@ void main() {
     try {
       final expenseCat = await cat('E2E Paging Belanja', true);
       final incomeCat = await cat('E2E Paging Gaji', false);
-      final start = DateTime(2099, 1, 1);
+      final start = DateTime(2097, 1, 1);
       final rows = [
         for (var i = 0; i < _expenseCount; i++)
           {
@@ -96,57 +96,68 @@ void main() {
             'date': start.add(Duration(days: i % 365)).toIso8601String().substring(0, 10),
             'note': 'E2E Paging',
           },
-        {'user_id': userId, 'category_id': incomeCat, 'amount': _incomeAmount, 'date': '2099-06-15', 'note': 'E2E Paging'},
+        {'user_id': userId, 'category_id': incomeCat, 'amount': _incomeAmount, 'date': '2097-06-15', 'note': 'E2E Paging'},
       ];
       for (var i = 0; i < rows.length; i += 500) {
         await db.from('transactions').insert(rows.sublist(i, (i + 500).clamp(0, rows.length)));
       }
       const expectedExpense = _expenseCount * _expenseAmount;
 
-      // P1 Statistik Tahunan 2099, difilter ke kategori uji (inFilter di setiap halaman).
+      // P1 Statistik Tahunan 2097, difilter ke kategori uji (inFilter di setiap halaman).
       container.listen(statsProvider, (_, _) {});
       final stats = container.read(statsProvider.notifier);
       stats
         ..setIsExpense(true)
         ..setFilterType('Tahunan')
-        ..setSelectedDate(DateTime(2099, 6, 1))
+        ..setSelectedDate(DateTime(2097, 6, 1))
         ..toggleCategoryFilter(expenseCat, true);
       await settle(stats.fetchStats);
       final statsTotal = container.read(statsProvider).totalAmount;
-      check('P1 Statistik Tahunan 2099 = ${expectedExpense.toDouble()}', statsTotal == expectedExpense, statsTotal);
+      check('P1 Statistik Tahunan 2097 = ${expectedExpense.toDouble()}', statsTotal == expectedExpense, statsTotal);
 
-      // P2 Riwayat Tahunan 2099 pengeluaran.
+      // P5 Ganti Tahunan → Bulanan saat data tahunan (2 halaman) masih dimuat:
+      // hasil Tahunan yang selesai belakangan tidak boleh menimpa Bulanan.
+      // Juni 2097 = hari ke-151..180, terisi 3 kali (i % 365) → 90 transaksi.
+      final slowYearly = stats.fetchStats();
+      stats.setFilterType('Bulanan');
+      await slowYearly;
+      await Future<void>.delayed(const Duration(seconds: 4));
+      final monthly = container.read(statsProvider);
+      check('P5 Tahunan→Bulanan: total Juni 90000.0', monthly.filterType == 'Bulanan' && monthly.totalAmount == 90000,
+          '${monthly.filterType} ${monthly.totalAmount}');
+
+      // P2 Riwayat Tahunan 2097 pengeluaran.
       final historyProvider = transactionHistoryProvider(true);
       container.listen(historyProvider, (_, _) {});
       final history = container.read(historyProvider.notifier);
       history
         ..setFilterType('Tahunan')
-        ..setSelectedDate(DateTime(2099, 6, 1));
+        ..setSelectedDate(DateTime(2097, 6, 1));
       await settle(history.fetchTransactions);
       final historyTotal = container.read(historyProvider).totalAmount;
-      check('P2 Riwayat Tahunan 2099 = ${expectedExpense.toDouble()}', historyTotal == expectedExpense, historyTotal);
+      check('P2 Riwayat Tahunan 2097 = ${expectedExpense.toDouble()}', historyTotal == expectedExpense, historyTotal);
 
       // P3 Export setahun.
-      final export = await loadExportReport(db, startDate: DateTime(2099, 1, 1), endDate: DateTime(2099, 12, 31, 23, 59, 59));
+      final export = await loadExportReport(db, startDate: DateTime(2097, 1, 1), endDate: DateTime(2097, 12, 31, 23, 59, 59));
       check(
-        'P3 Export 2099: ${_expenseCount + 1} transaksi, keluar $expectedExpense, masuk $_incomeAmount',
+        'P3 Export 2097: ${_expenseCount + 1} transaksi, keluar $expectedExpense, masuk $_incomeAmount',
         export.transactions.length == _expenseCount + 1 &&
             export.totalExpense == expectedExpense &&
             export.totalIncome == _incomeAmount,
         '${export.transactions.length} trx, keluar ${export.totalExpense}, masuk ${export.totalIncome}',
       );
 
-      // P4 Kalender memuat semua transaksi 2099.
+      // P4 Kalender memuat semua transaksi 2097.
       container.listen(calendarProvider, (_, _) {});
       final calendar = container.read(calendarProvider.notifier);
       await settle(calendar.fetchTransactions);
-      final in2099 = container
+      final in2097 = container
           .read(calendarProvider)
           .groupedTransactions
           .entries
-          .where((e) => e.key.year == 2099)
+          .where((e) => e.key.year == 2097)
           .fold<int>(0, (n, e) => n + e.value.length);
-      check('P4 Kalender 2099 = ${_expenseCount + 1} transaksi', in2099 == _expenseCount + 1, in2099);
+      check('P4 Kalender 2097 = ${_expenseCount + 1} transaksi', in2097 == _expenseCount + 1, in2097);
     } finally {
       container.dispose();
       await db.from('transactions').delete().eq('user_id', userId).eq('note', 'E2E Paging');

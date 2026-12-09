@@ -138,10 +138,19 @@ class StatsNotifier extends AutoDisposeNotifier<StatsState> {
     }
   }
 
+  /// Naik setiap fetch dimulai; hasil fetch lama (mis. Tahunan yang lambat
+  /// karena beberapa halaman) dibuang bila filter sudah diganti.
+  int _fetchGen = 0;
+
   Future<void> fetchStats() async {
+    final gen = ++_fetchGen;
     state = state.copyWith(isLoading: true);
     try {
       final userId = _supabase.auth.currentUser!.id;
+      // Salin filter sekarang supaya semua halaman memakai filter yang sama.
+      final categoryIds = state.selectedCategoryIds;
+      final walletIds = state.selectedWalletIds;
+      final isExpense = state.isExpense;
 
       DateTime startDate;
       DateTime endDate;
@@ -173,21 +182,22 @@ class StatsNotifier extends AutoDisposeNotifier<StatsState> {
             .from('transactions')
             .select('*, categories(*)')
             .eq('user_id', userId)
-            .eq('categories.is_expense', state.isExpense)
+            .eq('categories.is_expense', isExpense)
             .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
             .lte('date', DateFormat('yyyy-MM-dd').format(endDate));
 
-        if (state.selectedCategoryIds.isNotEmpty) {
-          query = query.inFilter('category_id', state.selectedCategoryIds);
+        if (categoryIds.isNotEmpty) {
+          query = query.inFilter('category_id', categoryIds);
         }
-        if (state.selectedWalletIds.isNotEmpty) {
-          query = query.inFilter('wallet_id', state.selectedWalletIds);
+        if (walletIds.isNotEmpty) {
+          query = query.inFilter('wallet_id', walletIds);
         }
 
         return query.order('date', ascending: true).order('id', ascending: true).range(from, to);
       }
 
       final response = await fetchAllPages(page);
+      if (gen != _fetchGen) return;
 
       double total = 0;
       Map<String, Map<String, dynamic>> grouped = {};
@@ -255,6 +265,7 @@ class StatsNotifier extends AutoDisposeNotifier<StatsState> {
         isLoading: false,
       );
     } catch (e) {
+      if (gen != _fetchGen) return;
       state = state.copyWith(isLoading: false);
     }
   }

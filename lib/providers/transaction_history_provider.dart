@@ -137,10 +137,18 @@ class TransactionHistoryNotifier
     }
   }
 
+  /// Naik setiap fetch dimulai; hasil fetch lama (mis. Tahunan yang lambat
+  /// karena beberapa halaman) dibuang bila filter sudah diganti.
+  int _fetchGen = 0;
+
   Future<void> fetchTransactions() async {
+    final gen = ++_fetchGen;
     state = state.copyWith(isLoading: true);
     try {
       final userId = _supabase.auth.currentUser!.id;
+      // Salin filter sekarang supaya semua halaman memakai filter yang sama.
+      final categoryIds = state.selectedCategoryIds;
+      final walletIds = state.selectedWalletIds;
 
       DateTime startDate;
       DateTime endDate;
@@ -176,17 +184,18 @@ class TransactionHistoryNotifier
             .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
             .lte('date', DateFormat('yyyy-MM-dd').format(endDate));
 
-        if (state.selectedCategoryIds.isNotEmpty) {
-          query = query.inFilter('category_id', state.selectedCategoryIds);
+        if (categoryIds.isNotEmpty) {
+          query = query.inFilter('category_id', categoryIds);
         }
-        if (state.selectedWalletIds.isNotEmpty) {
-          query = query.inFilter('wallet_id', state.selectedWalletIds);
+        if (walletIds.isNotEmpty) {
+          query = query.inFilter('wallet_id', walletIds);
         }
 
         return query.order('date', ascending: false).order('id', ascending: false).range(from, to);
       }
 
       final response = await fetchAllPages(page);
+      if (gen != _fetchGen) return;
 
       double total = 0;
       List<TransactionModel> loaded = [];
@@ -212,6 +221,7 @@ class TransactionHistoryNotifier
         isLoading: false,
       );
     } catch (e) {
+      if (gen != _fetchGen) return;
       state = state.copyWith(isLoading: false);
     }
   }

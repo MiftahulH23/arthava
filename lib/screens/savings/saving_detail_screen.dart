@@ -23,6 +23,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:phosphor_flutter/phosphor_flutter.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:arthava/widgets/app_swipe_actions.dart';
 
@@ -57,11 +58,17 @@ class _SavingDetailScreenState extends ConsumerState<SavingDetailScreen> {
     setState(() => _isLoading = true);
     try {
       final userId = _supabase.auth.currentUser!.id;
-      final trxRes = await _supabase
-          .from('transactions')
-          .select('note, wallet_id')
-          .eq('user_id', userId)
-          .ilike('note', '%[SAVING_ID:%');
+      // Urut lama → baru: dompet transaksi terbaru yang dipakai per tabungan.
+      final trxRes = await fetchAllPages(
+        (from, to) => _supabase
+            .from('transactions')
+            .select('note, wallet_id')
+            .eq('user_id', userId)
+            .ilike('note', '%[SAVING_ID:%')
+            .order('date', ascending: true)
+            .order('id', ascending: true)
+            .range(from, to),
+      );
 
       final Map<int, int> tempSavingWallet = {};
       for (var t in trxRes) {
