@@ -95,7 +95,7 @@ void main() {
 
       final source = SupabaseAiDataSource(db);
       final chat = AiChat(
-        port: GeminiChatPort(
+        port: GeminiRestChatPort(
           systemInstruction: buildAiSystemInstruction(today: DateTime(2099, 4, 12), refs: await source.refs()),
         ),
         runner: AiToolRunner(source),
@@ -120,5 +120,5 @@ void main() {
       print(_failures.isEmpty ? '\nSEMUA LULUS (Tanya AI live)' : '\n${_failures.length} GAGAL: ${_failures.join(' | ')}');
     }
     expect(_failures, isEmpty);
-  }, skip: _skip, timeout: const Timeout(Duration(minutes: 3)));
+  }, skip: _skip, timeout: const Timeout(Duration(minutes: 6)));
 }
