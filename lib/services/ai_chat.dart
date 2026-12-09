@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:arthava/services/ai_tools.dart';
 import 'package:arthava/services/gemini_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
+import 'package:http/http.dart' as http;
 import 'package:intl/intl.dart';
 
 const kAiErrorMessage = 'Maaf, aku lagi nggak bisa jawab sekarang. Coba lagi sebentar lagi ya.';
@@ -13,19 +16,81 @@ abstract class AiChatPort {
   Future<GenerateContentResponse> send(Content content);
 }
 
-class GeminiChatPort implements AiChatPort {
-  GeminiChatPort({required String systemInstruction})
-      : _chat = GenerativeModel(
-          model: 'gemini-2.5-flash',
-          apiKey: GeminiService.apiKey,
-          tools: aiTools(),
-          systemInstruction: Content.system(systemInstruction),
-        ).startChat();
+/// Memanggil REST API Gemini langsung. Library google_generative_ai (0.4.7,
+/// tidak dikembangkan lagi) membuang `thoughtSignature` dari part model,
+/// padahal Gemini 3 mewajibkannya dikirim balik saat memakai alat. Di sini
+/// riwayat disimpan sebagai JSON mentah sehingga part model terkirim utuh.
+class GeminiRestChatPort implements AiChatPort {
+  GeminiRestChatPort({
+    required String systemInstruction,
+    String? apiKey,
+    http.Client? client,
+    this.retryDelays = const [Duration(seconds: 1), Duration(seconds: 3)],
+  })  : _systemInstruction = systemInstruction,
+        _apiKey = apiKey ?? GeminiService.apiKey,
+        _client = client ?? http.Client();
 
-  final ChatSession _chat;
+  final String _systemInstruction;
+  final String _apiKey;
+  final http.Client _client;
+  final _history = <Object?>[];
+
+  /// Jeda sebelum mencoba ulang saat server sibuk (503) atau kena batas (429).
+  final List<Duration> retryDelays;
+
+  static final _tools = [for (final t in aiTools()) t.toJson()];
 
   @override
-  Future<GenerateContentResponse> send(Content content) => _chat.sendMessage(content);
+  Future<GenerateContentResponse> send(Content content) async {
+    _history.add(content.toJson());
+    try {
+      final res = await _post();
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      if (res.statusCode != 200) {
+        throw Exception('Gemini ${res.statusCode}: ${(json['error'] as Map?)?['message']}');
+      }
+      final modelContent = (json['candidates'] as List?)?.firstOrNull?['content'] as Map<String, dynamic>?;
+      final parts = (modelContent?['parts'] as List?) ?? const [];
+      _history.add({'role': 'model', 'parts': parts});
+      return GenerateContentResponse([
+        Candidate(Content('model', [for (final p in parts.cast<Map<String, dynamic>>()) ?_part(p)]), null, null, null, null),
+      ], null);
+    } catch (_) {
+      _history.removeLast();
+      rethrow;
+    }
+  }
+
+  Future<http.Response> _post() async {
+    final body = jsonEncode({
+      'contents': _history,
+      'systemInstruction': {
+        'parts': [
+          {'text': _systemInstruction},
+        ],
+      },
+      'tools': _tools,
+    });
+    for (var attempt = 0;; attempt++) {
+      final res = await _client.post(
+        Uri.parse('https://generativelanguage.googleapis.com/v1beta/models/$kGeminiModel:generateContent'),
+        headers: {'x-goog-api-key': _apiKey, 'content-type': 'application/json'},
+        body: body,
+      );
+      final busy = res.statusCode == 503 || res.statusCode == 429;
+      if (!busy || attempt >= retryDelays.length) return res;
+      await Future<void>.delayed(retryDelays[attempt]);
+    }
+  }
+
+  static Part? _part(Map<String, dynamic> p) {
+    if (p['thought'] == true) return null;
+    if (p['text'] case final String text) return TextPart(text);
+    if (p['functionCall'] case final Map call) {
+      return FunctionCall(call['name'] as String, Map<String, Object?>.from((call['args'] as Map?) ?? const {}));
+    }
+    return null;
+  }
 }
 
 String buildAiSystemInstruction({required DateTime today, required AiRefs refs}) {
@@ -84,7 +149,7 @@ class AiChat {
         final results = <FunctionResponse>[
           for (final call in response.functionCalls) FunctionResponse(call.name, await runner.run(call.name, call.args)),
         ];
-        response = await port.send(Content.functionResponses(results));
+        response = await port.send(Content('user', results));
       }
       final text = response.text?.trim();
       return text == null || text.isEmpty ? kAiErrorMessage : text;

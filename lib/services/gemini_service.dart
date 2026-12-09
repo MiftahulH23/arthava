@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:image_picker/image_picker.dart';
 
+/// Model Gemini untuk Tanya AI dan scan struk. Google mematikan model lama
+/// untuk kunci baru (gemini-2.5-flash ditolak), jadi ganti di sini saja.
+const kGeminiModel = 'gemini-3.5-flash-lite';
+
 class GeminiService {
   static String get apiKey {
     if (!Env.hasGemini) {
@@ -16,7 +20,7 @@ class GeminiService {
     List<XFile> imageFiles,
   ) async {
     try {
-      final model = GenerativeModel(model: 'gemini-2.5-flash', apiKey: apiKey);
+      final model = GenerativeModel(model: kGeminiModel, apiKey: apiKey);
 
       // Siapkan keranjang buat nampung Teks + Semua Gambar
       List<Part> promptParts = [];

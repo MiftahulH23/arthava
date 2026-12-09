@@ -37,7 +37,9 @@ Ada tiga penyebab AI sekarang tidak bisa menjawabnya
 - AI tidak mencatat, mengubah, atau menghapus data. Untuk saat ini AI hanya
   membaca.
 - Tidak mengganti model atau paket. Tetap `google_generative_ai` dengan
-  `gemini-2.5-flash`.
+  `gemini-2.5-flash`. (Diperbarui 2026-12-09: model 2.5 ditutup untuk kunci
+  baru; chat memakai `gemini-3.5-flash-lite` lewat REST + `http`, lihat
+  `GeminiRestChatPort`.)
 - Tidak menyimpan riwayat chat ke database. Riwayat tetap di memori seperti
   sekarang, dengan sesi 10 menit.
 - Tidak mendesain ulang tampilan layar chat.

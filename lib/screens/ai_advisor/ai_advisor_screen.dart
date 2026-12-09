@@ -92,7 +92,7 @@ class _AiAdvisorScreenState extends State<AiAdvisorScreen> {
     final source = SupabaseAiDataSource(Supabase.instance.client);
     final refs = await source.refs();
     return AiChat(
-      port: GeminiChatPort(systemInstruction: buildAiSystemInstruction(today: DateTime.now(), refs: refs)),
+      port: GeminiRestChatPort(systemInstruction: buildAiSystemInstruction(today: DateTime.now(), refs: refs)),
       runner: AiToolRunner(source),
     );
   }

@@ -61,6 +61,8 @@ void main() {
     expect(answer, 'Total Rp 50.000');
     expect(runner.calls.single.$1, 'ringkas_transaksi');
     expect(runner.calls.single.$2, args);
+    // Model Gemini baru menolak role 'function' (yang dipakai Content.functionResponses).
+    expect(port.sent[1].role, 'user');
     final reply = port.sent[1].parts.single as FunctionResponse;
     expect(reply.name, 'ringkas_transaksi');
     expect(reply.response, {'total': 50000});

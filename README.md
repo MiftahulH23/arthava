@@ -62,7 +62,7 @@
 - **[Riverpod 2](https://riverpod.dev)** for state. Each feature has a `NotifierProvider` that owns its queries.
 - **[Supabase](https://supabase.com)**: Postgres, Auth (email and password) and Row Level Security so each user only sees their own rows.
 - **Postgres functions (RPC)** for every balance change. Money moves inside one database transaction and is never read and then written back from the app.
-- **[Google Gemini](https://ai.google.dev)** (`google_generative_ai`) for the AI assistant and the receipt scanner.
+- **[Google Gemini](https://ai.google.dev)** (`gemini-3.5-flash-lite`, set in `kGeminiModel`): the AI assistant calls the REST API directly through `http` (Gemini 3 tool calls need `thoughtSignature`, which `google_generative_ai` drops); the receipt scanner still uses `google_generative_ai`.
 - **UI**: Material 3 styled to feel like iOS, [forui](https://forui.dev), [Phosphor icons](https://phosphoricons.com), Plus Jakarta Sans, `fl_chart`, `table_calendar`, `pdf`/`printing`, `local_auth`.
 
 ## Getting started
