@@ -236,7 +236,7 @@ class _CategoryRow extends StatelessWidget {
             ),
             const SizedBox(height: 2),
             Text(
-              '${(share * 100).round()}% dari $posName · ${limit == null ? 'tanpa batas' : (over ? 'lewat batas' : 'batas kategori')}',
+              '${(share * 100).round()}% dari $posName · ${limit == null ? 'tanpa batas' : (over ? 'lewat ${formatRupiah(use.spent - limit)}' : 'sisa ${formatRupiah(limit - use.spent)}')}',
               style: AppTextStyles.caption,
             ),
             if (limit != null && limit > 0) ...[

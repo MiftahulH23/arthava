@@ -1,4 +1,5 @@
 import 'package:arthava/core/money_rejection.dart';
+import 'package:arthava/models/budget_model.dart';
 import 'package:arthava/providers/pos_budget_provider.dart';
 import 'package:arthava/screens/budget/pos_detail_screen.dart';
 import 'package:flutter/material.dart';
@@ -27,7 +28,7 @@ void main() {
     final ys = [for (final n in names) tester.getTopLeft(find.text(n)).dy];
     expect(ys, [...ys]..sort());
     expect(find.text('Rp 900.000 / Rp 1.000.000'), findsOneWidget);
-    expect(find.text('42% dari Kebutuhan · batas kategori'), findsOneWidget);
+    expect(find.text('42% dari Kebutuhan · sisa Rp 100.000'), findsOneWidget);
     expect(find.text('30% dari Kebutuhan · tanpa batas'), findsOneWidget);
   });
 
@@ -91,5 +92,21 @@ void main() {
     expect(find.text('Pos dengan nama ini sudah ada.'), findsOneWidget);
     expect(find.text('Simpan Pos'), findsOneWidget);
     await _settle(tester);
+  });
+
+  testWidgets('kategori melewati batasnya menampilkan lewat berapa', (tester) async {
+    _fake = FakePosBudget(PosBudgetState(
+      periods: [kPeriod],
+      data: samplePeriodData(budgets: [
+        BudgetModel(id: 1, periodId: 7, posId: 1, amount: 2000000),
+        BudgetModel(id: 5, periodId: 7, posId: 1, categoryId: 11, amount: 500000),
+      ]),
+      isLoading: false,
+    ));
+    await pumpApp(tester, const PosDetailScreen(posId: 1),
+        overrides: [posBudgetProvider.overrideWith(() => _fake)], size: const Size(390, 1000));
+    await tester.pumpAndSettle();
+    expect(find.text('Rp 650.000 / Rp 500.000'), findsOneWidget);
+    expect(find.textContaining('· lewat Rp 150.000'), findsOneWidget);
   });
 }
