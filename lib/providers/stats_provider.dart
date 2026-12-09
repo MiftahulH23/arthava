@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:arthava/services/supabase_paging.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:arthava/core/transaction_tags.dart';
 
@@ -167,22 +168,26 @@ class StatsNotifier extends AutoDisposeNotifier<StatsState> {
         endDate = DateTime(selectedDate.year, selectedDate.month + 1, 0, 23, 59, 59);
       }
 
-      var query = _supabase
-          .from('transactions')
-          .select('*, categories(*)')
-          .eq('user_id', userId)
-          .eq('categories.is_expense', state.isExpense)
-          .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
-          .lte('date', DateFormat('yyyy-MM-dd').format(endDate));
+      PostgrestTransformBuilder<PostgrestList> page(int from, int to) {
+        var query = _supabase
+            .from('transactions')
+            .select('*, categories(*)')
+            .eq('user_id', userId)
+            .eq('categories.is_expense', state.isExpense)
+            .gte('date', DateFormat('yyyy-MM-dd').format(startDate))
+            .lte('date', DateFormat('yyyy-MM-dd').format(endDate));
 
-      if (state.selectedCategoryIds.isNotEmpty) {
-        query = query.inFilter('category_id', state.selectedCategoryIds);
-      }
-      if (state.selectedWalletIds.isNotEmpty) {
-        query = query.inFilter('wallet_id', state.selectedWalletIds);
+        if (state.selectedCategoryIds.isNotEmpty) {
+          query = query.inFilter('category_id', state.selectedCategoryIds);
+        }
+        if (state.selectedWalletIds.isNotEmpty) {
+          query = query.inFilter('wallet_id', state.selectedWalletIds);
+        }
+
+        return query.order('date', ascending: true).order('id', ascending: true).range(from, to);
       }
 
-      final response = await query;
+      final response = await fetchAllPages(page);
 
       double total = 0;
       Map<String, Map<String, dynamic>> grouped = {};
